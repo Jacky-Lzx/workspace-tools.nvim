@@ -47,9 +47,6 @@ save or discard modified buffers before restoring.
 - [Complete reference](doc/workspace-tools.txt) — `:help workspace-tools`.
 - Check saved records and automatic-save state with `:checkhealth workspace_tools`.
 
-Python environment selection has moved to `python-tools.nvim` and is configured
-independently of workspace sessions.
-
 ## Development
 
 Run from the repository root:

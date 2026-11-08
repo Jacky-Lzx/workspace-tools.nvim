@@ -257,7 +257,6 @@ storage location, metadata (including missing directories) and record errors
 without starting automatic operations.
 
 If 'selection' reports a missing picker, install selection-tools.nvim or use
-'auto' or 'builtin'. Python environment management is provided separately by
-python-tools.nvim; see its `:help python-tools` reference.
+'auto' or 'builtin'.
 
 vim:tw=78:ts=8:noet:ft=help:norl:
