@@ -1,18 +1,16 @@
 # workspace-tools.nvim
 
-Workspace and Python environment pickers use selection-tools path/time components. Shared `component_defaults` apply; displayed dates remain searchable. Custom picker functions retain the `vim.ui.select` contract.
-
 Save editing workspaces and search their restoration history.
 
 ## Features
 
 - Store native session layouts, views and named workspace history.
 - Restore deliberately while protecting modified buffers.
-- Select project Python environments independently of session persistence.
 
 ## Requirements
 
-Neovim **0.11+**. No required plugin dependencies. An installed selection-tools.nvim enhances workspace search.
+Neovim **0.11+**. No required plugin dependencies. Optional selection-tools.nvim
+enhances workspace search with path/time components and searchable dates.
 
 ## Installation
 
@@ -34,6 +32,10 @@ require("workspace_tools").setup({})
 
 ## Usage
 
+Default setup saves on exit and leaves startup restoration disabled. Set
+`auto_restore = true` to enable it. Native sessions do not store unsaved text;
+save or discard modified buffers before restoring.
+
 ```vim
 :WorkspaceSave Review
 :WorkspaceSearch
@@ -43,7 +45,10 @@ require("workspace_tools").setup({})
 ## Documentation
 
 - [Complete reference](doc/workspace-tools.txt) — `:help workspace-tools`.
-- Diagnose availability with `:checkhealth workspace_tools`.
+- Check saved records and automatic-save state with `:checkhealth workspace_tools`.
+
+Python environment selection has moved to `python-tools.nvim` and is configured
+independently of workspace sessions.
 
 ## Development
 

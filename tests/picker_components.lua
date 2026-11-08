@@ -48,38 +48,8 @@ p:set_query('needle')
 assert(#p.matches == 1 and spans(p, 'SelectionToolsMatch') == 'needle')
 p:confirm()
 assert(workspace.status().active.id == saved.id)
-local python = require('workspace_tools.environments.python')
-vim.fn.mkdir(directory .. '/中文 project/.venv/bin', 'p')
-local executable = directory .. '/中文 project/.venv/bin/python'
-vim.fn.writefile({ '#!/bin/sh', 'exit 0' }, executable)
-assert(vim.uv.fs_chmod(executable, 448))
-vim.fn.writefile({ '' }, directory .. '/中文 project/.venv/pyvenv.cfg')
-python.setup({ directory = directory .. '/python-store', search_paths = {} })
-local original = selection.open
-selection.open = function(opts)
-  p = original(opts)
-  return p
-end
-local done
-python.select({
-  on_done = function(value)
-    done = value
-  end,
-})
-assert(vim.wait(5000, function()
-  return p and not p.closed
-end, 5))
-ready(p)
-p:set_query('.venv')
-assert(
-  #p.matches == 1 and p:current().python == executable,
-  vim.inspect({ executable = executable, matches = p.matches })
-)
-assert(spans(p, 'Special'):find('python', 1, true))
-p:confirm()
-assert(done == executable)
-selection.open = original
 vim.cmd('enew!')
 api.nvim_set_current_dir(vim.fn.fnamemodify(directory, ':h'))
 vim.fn.delete(directory, 'rf')
-print('Workspace components: shared path/time styles, date/path search, restore and interpreter identity passed')
+assert(not package.loaded.python_tools, 'Workspace search must not load Python tools')
+print('Workspace components: shared path/time styles, date/path search and restore passed')

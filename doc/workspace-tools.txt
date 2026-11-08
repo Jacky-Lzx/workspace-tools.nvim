@@ -1,4 +1,4 @@
-*workspace-tools.txt*	Workspace sessions and Python project environments.
+*workspace-tools.txt*	Save and restore editing workspaces.
 
 ==============================================================================
 CONTENTS                                                     *workspace-tools*
@@ -12,7 +12,6 @@ CONTENTS                                                     *workspace-tools*
   Search              |workspace-tools-search|
   Storage             |workspace-tools-storage|
   Behavior            |workspace-tools-behavior|
-  Python environments |workspace-tools-python|
   Session guarantees  |workspace-tools-guarantees|
   Troubleshooting     |workspace-tools-troubleshooting|
 
@@ -213,63 +212,6 @@ automatic saving after setup. Use `:WorkspaceInfo` for metadata, including
 missing project directories.
 
 ==============================================================================
-PYTHON PROJECT ENVIRONMENTS                           *workspace-tools-python*
-
-This component works independently of workspace session saving. Its own
-`setup()` registers |:WorkspacePython|; workspace setup alone does not:
->lua
-    local python = require("workspace_tools.environments.python")
-    python.setup({})
-    local executable = python.current({ buf = 0 })
-    local environment = python.environment({ buf = 0 })
-<
-`current()` returns the selected interpreter or nil for the caller's system
-fallback. `environment()` returns child-process `PATH`, `VIRTUAL_ENV` and
-`CONDA_PREFIX` values without modifying the editor's global environment.
-`info(opts)` returns a fresh snapshot with `root`, `python`, `source` and
-interpreter metadata. `source` is selection, system, project:<directory>,
-env:<variable> or none. Inspection uses the same resolution as `current()`,
-without running discovery, subprocesses or creating the selection store.
-
-                                                          *:WorkspacePython*
-`:WorkspacePython [path]`
-    Open the picker, or select the given virtualenv/interpreter path.
-`:WorkspacePython!`
-    Clear the project override and resume automatic environment resolution.
-`:WorkspacePython system`
-    Select Python from PATH.
-
-A loadable selection-tools.nvim supplies the picker; `vim.ui.select` is the
-fallback. Python executable paths preserve virtualenv symlinks.
-
-Roots come from Python project markers or .git. Explicit selections are stored
-per normalized root in private JSON. Automatic discovery prefers project
-`.venv`, `venv` and `env`, then inherited `VIRTUAL_ENV` or `CONDA_PREFIX`.
-Invalid selections and corrupt caches fall back without blocking file opening.
-
-Discovery scans common virtualenv, Poetry, pyenv and Conda locations in
-batches, including ~/.conda/environments.txt. It skips dependencies inside
-found environments, executes no project scripts and installs nothing. Limits
-are reported in the picker title; paths can be entered manually.
-
-Options passed to `python.setup()` (all optional):
-  `search_paths`    string[]  Environment roots; replaces the common locations
-                            listed above when supplied.
-  `directory`      string    Default:
-                            `stdpath('state') .. '/workspace-tools/python'`.
-  `search_depth`   integer   Maximum depth, default 3.
-  `max_directories` integer  Maximum scanned directories, default 3000.
-  `picker`         function  Custom `vim.ui.select`-compatible picker.
-
-`python.set(path, {root=...})` selects one project; `set(nil, ...)` clears it.
-`discover(opts, callback)` returns a handle with a `cancel()` function.
-`disable()` cancels pending discovery and removes `:WorkspacePython`.
-The |User| event `WorkspacePythonChanged` includes `root`, `python` and
-`environment` in `ev.data`; LSP, tasks and DAP consume this public interface.
-Other projects retain their selections. Poetry/Conda installation, shell
-activation scripts and PEP 723 are outside this component.
-
-==============================================================================
 SESSION GUARANTEES                                *workspace-tools-guarantees*
 
 Workspace paths use the current window's effective cwd, not an inferred Git
@@ -314,8 +256,8 @@ not configure the plugin. Use `:WorkspaceInfo` to inspect lifecycle state,
 storage location, metadata (including missing directories) and record errors
 without starting automatic operations.
 
-If `:WorkspacePython` is unavailable, call its component's own `setup()` as
-shown in |workspace-tools-python|. If 'selection' reports a missing picker,
-install selection-tools.nvim or use 'auto' or 'builtin'.
+If 'selection' reports a missing picker, install selection-tools.nvim or use
+'auto' or 'builtin'. Python environment management is provided separately by
+python-tools.nvim; see its `:help python-tools` reference.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

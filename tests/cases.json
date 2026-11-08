@@ -73,27 +73,6 @@
       "timeout": 90
     },
     {
-      "name": "python",
-      "suite": "unit",
-      "command": [
-        "{nvim}",
-        "--headless",
-        "-u",
-        "NONE",
-        "-i",
-        "NONE",
-        "-l",
-        "tests/python.lua"
-      ],
-      "files": [
-        "tests/python.lua"
-      ],
-      "env": {
-        "WORKSPACE_TEST_DIR": "{tmp}"
-      },
-      "timeout": 90
-    },
-    {
       "name": "core",
       "suite": "unit",
       "command": [
