@@ -1,13 +1,19 @@
-*workspace-tools.txt*	Save editing workspaces and search their restoration history.
+*workspace-tools.txt*	Workspace sessions and Python project environments.
 
 ==============================================================================
 CONTENTS                                                     *workspace-tools*
 
   Quick start         |workspace-tools-quickstart|
-  Commands            |workspace-tools-commands|
-  Options             |workspace-tools-options|
-  Lua API             |workspace-tools-api|
+  Setup               |workspace-tools-setup|
   Lifecycle           |workspace-tools-lifecycle|
+  Commands            |workspace-tools-commands|
+  Lua API             |workspace-tools-api|
+  Options             |workspace-tools-options|
+  Search              |workspace-tools-search|
+  Storage             |workspace-tools-storage|
+  Behavior            |workspace-tools-behavior|
+  Python environments |workspace-tools-python|
+  Session guarantees  |workspace-tools-guarantees|
   Troubleshooting     |workspace-tools-troubleshooting|
 
 ==============================================================================
@@ -20,62 +26,85 @@ selection-tools.nvim enhances workspace search.
     require("workspace_tools").setup({})
 <
 
-The example above selects a small working setup. Full defaults, options and
-feature contracts are documented in this reference. Public installation and
+The default options enable exit saving and disable startup restoration. No
+mappings are installed. Save with `:WorkspaceSave Review`, then use
+`:WorkspaceSearch` to choose a saved workspace. Public installation and
 package-manager examples are in README.md.
 
 ==============================================================================
-TROUBLESHOOTING                              *workspace-tools-troubleshooting*
+SETUP                                                  *workspace-tools-setup*
 
-Check the minimum Neovim version and feature dependencies first. Run
-:checkhealth workspace_tools to inspect availability. Global mappings shown in
-the README are configuration examples unless explicitly documented as plugin
-defaults. Keep one owner for each overridden UI or mapping.
+Automatic operations require `setup()`. Commands can initialize the plugin
+lazily with defaults. To opt into startup restoration: >lua
+    require('workspace_tools').setup({
+      auto_save = true,
+      auto_restore = true,
+      picker = 'auto',
+    })
+<
 
 ==============================================================================
 LIFECYCLE                                          *workspace-tools-lifecycle*
 
-setup(opts) copies fresh defaults, merges dictionaries and replaces lists,
+`setup(opts)` copies fresh defaults, merges dictionaries and replaces lists,
 including empty lists. Validation completes before live handlers change.
-disable() pauses automatic save/restore and invalidates queued startup work;
-enable() resumes with retained options. dispose() releases handlers and resets
-configuration/session tracking without deleting saved records or source buffers.
-Repeated disposal is safe; explicit save/restore can initialize again.
+`disable()` pauses automatic save/restore and invalidates queued startup work;
+`enable()` resumes with retained options. `dispose()` releases handlers and
+resets configuration/session tracking without deleting saved records or source
+buffers. Disposal is safe to repeat. Explicit operations can initialize again.
 
-workspace-tools.nvim requires Neovim 0.11+.
-
-SETUP                                                  *workspace-tools-setup*
->
-    require('workspace_tools').setup({
-      auto_save = true,
-      auto_restore = false,
-      picker = 'auto',
-    })
-<
-No mappings are installed. Automatic operations require setup(). Commands can
-initialize the plugin lazily with defaults.
-
+==============================================================================
 COMMANDS                                            *workspace-tools-commands*
 
-:WorkspaceSave [name]        Save current cwd, optionally with a name.
-:WorkspaceRestore [name/id]  Restore active/default workspace or given target.
-:WorkspaceSearch [query]     Fuzzy-search all history and restore a choice.
-:WorkspaceLast               Restore most recently used workspace.
-:WorkspaceDelete[!] [target] Delete record. Without !, request confirmation.
-:WorkspaceStop               Pause exit saving.
-:WorkspaceStart              Resume exit saving.
+                                                            *:WorkspaceSave*
+`:WorkspaceSave [name]`
+    Save the current directory's workspace, optionally with a name.
+
+                                                         *:WorkspaceRestore*
+`:WorkspaceRestore [name/id]`
+    Restore the active/default workspace or the given target.
+
+                                                          *:WorkspaceSearch*
+`:WorkspaceSearch [query]`
+    Fuzzy-search history and restore a choice. See |workspace-tools-search|.
+
+                                                            *:WorkspaceLast*
+`:WorkspaceLast`
+    Restore the most recently used workspace.
+
+                                                          *:WorkspaceDelete*
+`:WorkspaceDelete[!] [target]`
+    Delete the active/default workspace or the given name/ID. Without !,
+    request confirmation.
+
+                                                            *:WorkspaceStop*
+`:WorkspaceStop`
+    Pause automatic workspace saving and startup restoration.
+
+                                                           *:WorkspaceStart*
+`:WorkspaceStart`
+    Allow automatic operations again. A startup restore that was skipped while
+    stopped is not retried. Restore failures still block automatic operations
+    until a manual save or successful restore.
+
+                                                            *:WorkspaceInfo*
+`:WorkspaceInfo`
+    Inspect lifecycle state, the storage directory, workspace metadata and
+    corrupt-record errors without configuring or starting the plugin.
 
 Names may contain spaces. Omitted names refer to the active workspace in the
 current directory, falling back to the unnamed default. Explicitly passing
-name = '' to save() selects that default. Deleting the active/default
+`name = ''` to `save()` selects that default. Deleting the active/default
 workspace pauses automatic saving to avoid recreating it on exit.
 
-Notifications use the title workspace-tools and enable Markdown rendering.
-Paths, names and suggested commands use inline code when the notification
-provider supports Markdown. Missing saved records are warnings.
+Workspace operation notifications use the title workspace-tools and enable
+Markdown rendering. Paths, names and suggested commands use inline code if
+supported. Missing saved records are warnings. `:WorkspaceInfo` uses a
+Lua-formatted notification titled workspace-tools.nvim.
 
+==============================================================================
 API                                                      *workspace-tools-api*
->
+>lua
     local w = require('workspace_tools')
     local entry, err = w.save({ name = 'Review' })
     w.restore(entry) -- metadata table, full ID, name in current cwd, or nil
@@ -87,56 +116,76 @@ API                                                      *workspace-tools-api*
     w.start()
     local status = w.status()
 <
-save(), restore(), delete(), last() return metadata or nil, error, level.
-Missing saved records return an actionable message and vim.log.levels.WARN.
-Other failures default to ERROR when no level is returned. Commands and picker
-restoration use this notification level. delete() does not confirm; the Ex
-command provides confirmation. list() returns metadata and a list of
-corrupt-record errors. A corrupt record does not hide valid history. Metadata
-includes id, name, cwd, files, created_at, updated_at, accessed_at, missing
-and search. Timestamps are fractional seconds. status() returns a copy of
-lifecycle state, including active, stopped, blocked.
+`save()`, `restore()`, `delete()` and `last()` return metadata on success, or
+`nil, error, level` on failure. Missing saved records return an actionable
+message and `vim.log.levels.WARN`. Other failures default to ERROR when no
+level is returned. Commands and picker restoration use the returned level.
+`delete()` does not confirm; the Ex command provides confirmation.
+`list()` returns metadata and a list of corrupt-record errors. Corrupt records
+do not hide valid history. Metadata includes `id`, `name`, `cwd`, `files`,
+`created_at`, `updated_at`, `accessed_at`, `missing` and `search`. Timestamps
+are fractional seconds. `status()` returns a copy of lifecycle state,
+including `active`, `stopped` and `blocked`.
 
+==============================================================================
 OPTIONS                                              *workspace-tools-options*
 
-directory                  stdpath('state') .. '/workspace-tools'
-auto_save                  true: save on VimLeavePre
-auto_restore               false: opt-in startup restore for current cwd
-suppressed_dirs            { '~/', '~/Projects', '~/Downloads', '/' }
-close_filetypes_on_save    { 'checkhealth', 'tasktools', 'tasktoolsoutput' }
-sessionoptions 'buffers,curdir,folds,tabpages,winsize,winpos,localoptions'
-picker                     'auto', 'builtin', 'selection' or select callback
-hooks                      lists of functions: pre_save, post_save,
-                           pre_restore, post_restore, post_delete
+Defaults passed to `require('workspace_tools').setup()`: >lua
+    require('workspace_tools').setup({
+      directory = vim.fn.stdpath('state') .. '/workspace-tools',
+      auto_save = true,
+      auto_restore = false,
+      suppressed_dirs = { '~/', '~/Projects', '~/Downloads', '/' },
+      close_filetypes_on_save = {
+        'checkhealth', 'tasktools', 'tasktoolsoutput',
+      },
+      sessionoptions =
+        'buffers,curdir,folds,tabpages,winsize,winpos,localoptions',
+      picker = 'auto',
+      hooks = {
+        pre_save = {}, post_save = {},
+        pre_restore = {}, post_restore = {}, post_delete = {},
+      },
+    })
+<
+`auto_save` saves on |VimLeavePre|. `auto_restore` enables startup restoration
+for the current directory. `picker` accepts 'auto', 'builtin', 'selection' or
+a `vim.ui.select`-compatible function. See |workspace-tools-search|.
 
-Pass {} to clear list options. Suppression matches exact canonical directories
-and affects automatic operations only. No project-root discovery or cwd-change
-automation occurs. Call :cd to choose a project root before saving.
+Pass `{}` to clear list options. Suppression matches exact canonical
+directories and affects automatic operations only. No project-root discovery
+or cwd-change automation occurs. Call `:cd` to choose a project root before
+saving.
 
 Automatic operations skip headless runs, stdin, and file-argument launches.
 One directory argument is allowed. Manual save/restore releases the file-arg
 guard. Empty workspaces are not saved automatically. Startup restoration runs
-once, including when setup is loaded after VimEnter. A failed restore blocks
+once, including when setup is loaded after |VimEnter|. A failed restore blocks
 exit saving until manual save or successful restore.
 
-Hooks receive a metadata copy; false or an error aborts the operation. Post
-hooks run after the operation has committed. Use a stable entry.id as the key
-for task definition sidecars. No personal config module is required.
+Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
+false or raising an error. Post-hooks run after the action has committed;
+failures are reported without undoing the action. Use stable `entry.id` as the
+key for task definition sidecars. No personal config module is required.
 
+==============================================================================
 SEARCH                                                *workspace-tools-search*
 
 'auto' uses selection-tools.nvim when available and the builtin picker
-otherwise. The builtin picker provides live fuzzy matching, <C-n>/<Down> and
-<C-p>/<Up> navigation, <CR> restore, <Esc>/<C-c> cancel. A custom picker
-function uses the vim.ui.select(items, options, callback) contract. Query
-searches names and full paths. Missing project directories are shown but
-cannot be restored.
+otherwise. 'selection' requires selection-tools.nvim; 'builtin' always uses
+the builtin picker. The builtin picker provides live fuzzy matching, <C-n> or
+<Down> and <C-p> or <Up> navigation, <CR> restore, <Esc> or <C-c> cancel.
+A custom picker uses the `vim.ui.select(items, options, callback)` contract.
+Queries search names and full paths. The selection-tools picker also makes its
+displayed dates searchable and uses shared component defaults. Missing project
+directories are shown but cannot be restored.
 
+==============================================================================
 STORAGE                                              *workspace-tools-storage*
 
-Each workspace is a single private JSON bundle under directory, named by the
+Each workspace is a single private JSON bundle under `directory`, named by the
 SHA-256 of its canonical cwd and name. Session bytes are Base64-encoded
-because native mksession output can include non-UTF-8 byte quoting. Atomic
+because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
 
 Only the plugin store is read. Like any native Vim session, its contents can
@@ -144,9 +193,10 @@ execute Vimscript. Existing auto-session records are not imported. Disable the
 old session plugin's lifecycle before configuring workspace-tools in its
 place.
 
+==============================================================================
 BEHAVIOR                                            *workspace-tools-behavior*
 
-Native mksession stores file paths, tabs, windows, views and folds; it does
+Native `:mksession` stores file paths, tabs, windows, views and folds; it does
 not store unsaved file contents. Restore refuses any modified buffer. Save
 current layout explicitly before switching if needed. Excluded filetypes are
 closed before saving, matching the original auto-session configuration.
@@ -156,61 +206,74 @@ restore definitions without starting processes when used with task-tools.nvim.
 Native restoration is not transactional: if sourcing fails, partial window and
 buffer changes may remain. Automatic saving is then blocked. On success old
 hidden regular file buffers absent from the target workspace are removed.
-Saved local options such as foldexpr still require their owning config/plugin.
+Saved options such as 'foldexpr' still require their owning config/plugin.
 
-Use :checkhealth workspace_tools to inspect corrupt records and missing roots.
+Use `:checkhealth workspace_tools` to inspect corrupt records and blocked
+automatic saving after setup. Use `:WorkspaceInfo` for metadata, including
+missing project directories.
 
 ==============================================================================
 PYTHON PROJECT ENVIRONMENTS                           *workspace-tools-python*
 
-This component works independently of workspace session saving:
+This component works independently of workspace session saving. Its own
+`setup()` registers |:WorkspacePython|; workspace setup alone does not:
 >lua
     local python = require("workspace_tools.environments.python")
     python.setup({})
     local executable = python.current({ buf = 0 })
     local environment = python.environment({ buf = 0 })
 <
-current() returns the selected interpreter or nil for the caller's system
-fallback. environment() returns child-process PATH/VIRTUAL_ENV/CONDA_PREFIX
-values without modifying the editor's global environment.
-info(opts) returns a fresh snapshot with root, python, source and interpreter
-metadata. source is selection, system, project:<directory>, env:<variable> or
-none. Inspection uses the same resolution as current(), without running discovery,
-subprocesses or creating the selection store.
+`current()` returns the selected interpreter or nil for the caller's system
+fallback. `environment()` returns child-process `PATH`, `VIRTUAL_ENV` and
+`CONDA_PREFIX` values without modifying the editor's global environment.
+`info(opts)` returns a fresh snapshot with `root`, `python`, `source` and
+interpreter metadata. `source` is selection, system, project:<directory>,
+env:<variable> or none. Inspection uses the same resolution as `current()`,
+without running discovery, subprocesses or creating the selection store.
 
-:WorkspacePython [path] opens the picker or selects a virtualenv/interpreter.
-:WorkspacePython! clears the project override. :WorkspacePython system selects
-PATH's Python. A loadable selection-tools supplies the picker; vim.ui.select
-is the fallback. Python executable paths preserve virtualenv symlinks.
+                                                          *:WorkspacePython*
+`:WorkspacePython [path]`
+    Open the picker, or select the given virtualenv/interpreter path.
+`:WorkspacePython!`
+    Clear the project override and resume automatic environment resolution.
+`:WorkspacePython system`
+    Select Python from PATH.
+
+A loadable selection-tools.nvim supplies the picker; `vim.ui.select` is the
+fallback. Python executable paths preserve virtualenv symlinks.
 
 Roots come from Python project markers or .git. Explicit selections are stored
 per normalized root in private JSON. Automatic discovery prefers project
-.venv, venv and env, then inherited VIRTUAL_ENV/CONDA_PREFIX. Invalid
-selections and corrupt caches fall back without preventing file opening.
+`.venv`, `venv` and `env`, then inherited `VIRTUAL_ENV` or `CONDA_PREFIX`.
+Invalid selections and corrupt caches fall back without blocking file opening.
 
 Discovery scans common virtualenv, Poetry, pyenv and Conda locations in
 batches, including ~/.conda/environments.txt. It skips dependencies inside
 found environments, executes no project scripts and installs nothing. Limits
 are reported in the picker title; paths can be entered manually.
 
-Options (all optional):
-  search_paths: string[]   Additional environment roots.
-  directory: string       stdpath('state') .. '/workspace-tools/python'.
-  search_depth: integer   Maximum depth, default 3.
-  max_directories: integer  Maximum scanned directories, default 3000.
+Options passed to `python.setup()` (all optional):
+  `search_paths`    string[]  Environment roots; replaces the common locations
+                            listed above when supplied.
+  `directory`      string    Default:
+                            `stdpath('state') .. '/workspace-tools/python'`.
+  `search_depth`   integer   Maximum depth, default 3.
+  `max_directories` integer  Maximum scanned directories, default 3000.
+  `picker`         function  Custom `vim.ui.select`-compatible picker.
 
-python.set(path, {root=...}) selects one project; set(nil, ...) clears it.
-discover(opts, callback) returns a cancel() handle. disable() cancels pending
-discovery. User WorkspacePythonChanged includes root, python and environment
-in ev.data; LSP, tasks and DAP consume this public interface. Other projects
-retain their selections. Poetry/Conda installation, shell activation scripts
-and PEP 723 are outside this component.
+`python.set(path, {root=...})` selects one project; `set(nil, ...)` clears it.
+`discover(opts, callback)` returns a handle with a `cancel()` function.
+`disable()` cancels pending discovery and removes `:WorkspacePython`.
+The |User| event `WorkspacePythonChanged` includes `root`, `python` and
+`environment` in `ev.data`; LSP, tasks and DAP consume this public interface.
+Other projects retain their selections. Poetry/Conda installation, shell
+activation scripts and PEP 723 are outside this component.
 
 ==============================================================================
 SESSION GUARANTEES                                *workspace-tools-guarantees*
 
 Workspace paths use the current window's effective cwd, not an inferred Git
-root. Use :cd first when desired. Native sessions retain local window/tab cwd.
+root. Use `:cd` first when desired. Native sessions retain window/tab cwd.
 Search and cancellation do not switch workspaces. Missing directories stay in
 history but cannot be restored. Session restore suppresses routine file-read
 notices so narrow terminals do not stop at a hit-enter prompt; errors are
@@ -226,14 +289,14 @@ restart processes.
 Automatic operations require setup. Saving skips headless/stdin/explicit-file
 starts, empty ordinary-file sets and exactly matched suppressed directories. A
 single directory argument permits automatic operations. Manual save/restore
-allows later exit saving. auto_restore restores only the current directory's
-default workspace, including setup after VimEnter, and does not watch
-DirChanged.
+allows later exit saving. `auto_restore` restores only the current directory's
+default workspace, including setup after |VimEnter|, and does not watch
+|DirChanged|.
 
-Hooks receive copied metadata. Returning false or throwing aborts the
-operation; post_* hooks run after the action. Use stable entry.id with your
+Hooks receive copied metadata; pre-hooks can abort the operation. Post-hooks
+run after the action and cannot roll it back. Use stable `entry.id` with your
 task persistence adapter; workspace-tools does not import configuration
-modules or start tasks. list() returns entries plus corrupt-record errors
+modules or start tasks. `list()` returns entries plus corrupt-record errors
 without hiding valid history.
 
 Each SHA-256-named JSON record stores metadata and a Base64 native session.
@@ -241,5 +304,18 @@ Private temporary writes are atomically renamed. Session scripts can execute
 Vimscript; restore only records in this plugin's store. Existing auto-session
 records are not migrated. Disable the old plugin's automatic save hooks when
 switching to this owner.
+
+==============================================================================
+TROUBLESHOOTING                              *workspace-tools-troubleshooting*
+
+Run `:checkhealth workspace_tools` for corrupt records and blocked automatic
+saving. Before workspace setup, it reports that checks were skipped; it does
+not configure the plugin. Use `:WorkspaceInfo` to inspect lifecycle state,
+storage location, metadata (including missing directories) and record errors
+without starting automatic operations.
+
+If `:WorkspacePython` is unavailable, call its component's own `setup()` as
+shown in |workspace-tools-python|. If 'selection' reports a missing picker,
+install selection-tools.nvim or use 'auto' or 'builtin'.
 
 vim:tw=78:ts=8:noet:ft=help:norl:

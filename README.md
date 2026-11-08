@@ -26,7 +26,7 @@ With lazy.nvim:
 }
 ```
 
-Or put this repository and its required dependencies on `runtimepath`, then call:
+Or put this repository on `runtimepath`, then call:
 
 ```lua
 require("workspace_tools").setup({})
