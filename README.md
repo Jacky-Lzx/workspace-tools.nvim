@@ -9,8 +9,9 @@ Save editing workspaces and search their restoration history.
 
 ## Requirements
 
-Neovim **0.11+**. No required plugin dependencies. Optional selection-tools.nvim
-enhances workspace search with path/time components and searchable dates.
+Neovim **0.11+**. No required plugin dependencies. See
+[plugin integrations and fallbacks](doc/workspace-tools.txt)
+(`:help workspace-tools-integrations`).
 
 ## Installation
 

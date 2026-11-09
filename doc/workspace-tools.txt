@@ -10,6 +10,7 @@ CONTENTS                                                     *workspace-tools*
   Lua API             |workspace-tools-api|
   Options             |workspace-tools-options|
   Search              |workspace-tools-search|
+  Integrations        |workspace-tools-integrations|
   Storage             |workspace-tools-storage|
   Behavior            |workspace-tools-behavior|
   Session guarantees  |workspace-tools-guarantees|
@@ -18,8 +19,8 @@ CONTENTS                                                     *workspace-tools*
 ==============================================================================
 QUICK START                                       *workspace-tools-quickstart*
 
-Requires Neovim 0.11+. No required plugin dependencies. An installed
-selection-tools.nvim enhances workspace search.
+Requires Neovim 0.11+. No required plugin dependencies. Optional integrations
+and fallbacks are described in |workspace-tools-integrations|.
 
 >lua
     require("workspace_tools").setup({})
@@ -96,10 +97,8 @@ current directory, falling back to the unnamed default. Explicitly passing
 `name = ''` to `save()` selects that default. Deleting the active/default
 workspace pauses automatic saving to avoid recreating it on exit.
 
-Workspace operation notifications use the title workspace-tools and enable
-Markdown rendering. Paths, names and suggested commands use inline code if
-supported. Missing saved records are warnings. `:WorkspaceInfo` uses a
-Lua-formatted notification titled workspace-tools.nvim.
+Missing saved records are warnings. For notification rendering, see
+|workspace-tools-integrations|.
 
 ==============================================================================
 API                                                      *workspace-tools-api*
@@ -164,20 +163,42 @@ exit saving until manual save or successful restore.
 
 Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
 false or raising an error. Post-hooks run after the action has committed;
-failures are reported without undoing the action. Use stable `entry.id` as the
-key for task definition sidecars. No personal config module is required.
+failures are reported without undoing the action. For task persistence, see
+|workspace-tools-integrations|. No personal config module is required.
 
 ==============================================================================
 SEARCH                                                *workspace-tools-search*
 
-'auto' uses selection-tools.nvim when available and the builtin picker
-otherwise. 'selection' requires selection-tools.nvim; 'builtin' always uses
-the builtin picker. The builtin picker provides live fuzzy matching, <C-n> or
-<Down> and <C-p> or <Up> navigation, <CR> restore, <Esc> or <C-c> cancel.
+For picker integrations and fallbacks, see |workspace-tools-integrations|.
+'builtin' always uses the builtin picker, which provides live fuzzy matching,
+<C-n> or <Down> and <C-p> or <Up> navigation, <CR> restore, <Esc> or <C-c> cancel.
 A custom picker uses the `vim.ui.select(items, options, callback)` contract.
-Queries search names and full paths. The selection-tools picker also makes its
-displayed dates searchable and uses shared component defaults. Missing project
-directories are shown but cannot be restored.
+Queries search names and full paths. Missing project directories are shown but
+cannot be restored.
+
+==============================================================================
+INTEGRATIONS                                    *workspace-tools-integrations*
+
+All plugin integrations are optional.
+
+selection-tools.nvim: With `picker = 'auto'`, provides the workspace picker;
+without it, the builtin picker is used. Explicit `picker = 'selection'` reports
+an error when unavailable. The enhanced picker uses shared component defaults
+and makes displayed dates searchable. See |workspace-tools-search|.
+
+notification-tools.nvim: When it handles `vim.notify`, renders titled Markdown
+notifications and Lua-formatted `:WorkspaceInfo` output. Otherwise the current
+`vim.notify` handler is used; Neovim's default displays plain text.
+Operation notifications use the title workspace-tools; Info uses
+workspace-tools.nvim.
+
+task-tools.nvim: User-configured hooks can save/load task definitions in sidecar
+files keyed by `entry.id`, without restarting processes. Without these hooks,
+only the native editing session is restored. If removing task-tools, remove or
+guard its hooks too; calls to a missing plugin can fail the operation.
+
+auto-session: Existing records are not imported. Disable its automatic session
+hooks before switching to workspace-tools.
 
 ==============================================================================
 STORAGE                                              *workspace-tools-storage*
@@ -188,9 +209,8 @@ because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
 
 Only the plugin store is read. Like any native Vim session, its contents can
-execute Vimscript. Existing auto-session records are not imported. Disable the
-old session plugin's lifecycle before configuring workspace-tools in its
-place.
+execute Vimscript. For migration from another session plugin, see
+|workspace-tools-integrations|.
 
 ==============================================================================
 BEHAVIOR                                            *workspace-tools-behavior*
@@ -198,9 +218,8 @@ BEHAVIOR                                            *workspace-tools-behavior*
 Native `:mksession` stores file paths, tabs, windows, views and folds; it does
 not store unsaved file contents. Restore refuses any modified buffer. Save
 current layout explicitly before switching if needed. Excluded filetypes are
-closed before saving, matching the original auto-session configuration.
-Defaults omit terminals, jobs, plugin floats and task output. Task hooks
-restore definitions without starting processes when used with task-tools.nvim.
+closed before saving. Defaults omit terminals, jobs, plugin floats and task
+output. For task persistence, see |workspace-tools-integrations|.
 
 Native restoration is not transactional: if sourcing fails, partial window and
 buffer changes may remain. Automatic saving is then blocked. On success old
@@ -236,16 +255,14 @@ default workspace, including setup after |VimEnter|, and does not watch
 |DirChanged|.
 
 Hooks receive copied metadata; pre-hooks can abort the operation. Post-hooks
-run after the action and cannot roll it back. Use stable `entry.id` with your
-task persistence adapter; workspace-tools does not import configuration
-modules or start tasks. `list()` returns entries plus corrupt-record errors
-without hiding valid history.
+run after the action and cannot roll it back. For task persistence, see
+|workspace-tools-integrations|. `list()` returns entries plus corrupt-record
+errors without hiding valid history.
 
 Each SHA-256-named JSON record stores metadata and a Base64 native session.
 Private temporary writes are atomically renamed. Session scripts can execute
-Vimscript; restore only records in this plugin's store. Existing auto-session
-records are not migrated. Disable the old plugin's automatic save hooks when
-switching to this owner.
+Vimscript; restore only records in this plugin's store. For migration from
+another session plugin, see |workspace-tools-integrations|.
 
 ==============================================================================
 TROUBLESHOOTING                              *workspace-tools-troubleshooting*
@@ -256,7 +273,6 @@ not configure the plugin. Use `:WorkspaceInfo` to inspect lifecycle state,
 storage location, metadata (including missing directories) and record errors
 without starting automatic operations.
 
-If 'selection' reports a missing picker, install selection-tools.nvim or use
-'auto' or 'builtin'.
+For missing optional plugins and fallbacks, see |workspace-tools-integrations|.
 
 vim:tw=78:ts=8:noet:ft=help:norl:
