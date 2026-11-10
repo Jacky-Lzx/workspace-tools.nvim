@@ -57,6 +57,23 @@ local function no_leaks()
     assert(vim.bo[buf].filetype ~= 'workspace-tools', 'picker buffer leaked')
   end
 end
+local function assert_visible_timestamps()
+  if case ~= 'selection' then
+    return
+  end
+  vim.cmd.redraw()
+  for row, index in pairs(picker.row_to_index) do
+    local position = vim.fn.screenpos(picker.list_win, row, 1)
+    local screen = ''
+    for column = position.col, position.col + vim.api.nvim_win_get_width(picker.list_win) - 1 do
+      screen = screen .. vim.fn.screenstring(position.row, column)
+    end
+    local line = vim.api.nvim_buf_get_lines(picker.list_buf, row - 1, row, false)[1]
+    local date = os.date('%Y-%m-%d %H:%M', picker.matches[index].item.updated_at)
+    assert(screen:find(date, 1, true), 'workspace timestamp is truncated: ' .. screen)
+    assert(vim.fn.strdisplaywidth(line) <= vim.api.nvim_win_get_width(picker.list_win))
+  end
+end
 local timer = vim.uv.new_timer()
 timer:start(
   25,
@@ -69,6 +86,7 @@ timer:start(
       ticks = ticks + 1
       assert(ticks < 600, 'timeout at ' .. phase)
       if phase == 'open' and input() and vim.api.nvim_get_mode().mode == 'i' then
+        assert_visible_timestamps()
         phase = 'move'
         mark('move')
       elseif
@@ -110,6 +128,7 @@ timer:start(
         assert(vim.api.nvim_get_mode().mode == 'i')
         local cfg = vim.api.nvim_win_get_config(picker.input_win)
         assert(cfg.width <= 42, 'picker did not fit resized terminal')
+        assert_visible_timestamps()
         phase = 'confirm'
         mark('confirm')
       elseif phase == 'confirm' and closed() and workspace.status().active.id == beta.id then
@@ -146,7 +165,7 @@ timer:start(
           vim.fn.writefile({
             'PASS '
               .. case
-              .. ' real TUI: burst input, fuzzy search, resize, restore, cancellation, Ex command, focus/mode cleanup',
+              .. ' real TUI: full timestamps, burst input, fuzzy search, resize, restore, cancellation, Ex command, focus/mode cleanup',
           }, directory .. '/result')
           vim.cmd('qa!')
         end

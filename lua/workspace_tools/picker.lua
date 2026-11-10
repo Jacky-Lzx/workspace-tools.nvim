@@ -6,7 +6,7 @@ local function label(item)
   local name = (item.name ~= '' and item.name or vim.fs.basename(item.cwd)) .. ' — '
   return name
     .. vim.fn.fnamemodify(item.cwd, ':~')
-    .. ('  [%d files · %s]'):format(#item.files, os.date('%Y-%m-%d %H:%M', item.updated_at))
+    .. ('  [%s]'):format(os.date('%Y-%m-%d %H:%M', item.updated_at))
     .. (item.missing and ' [missing]' or '')
 end
 
@@ -199,12 +199,7 @@ function M.open(opts)
             end,
           }),
           C.path({ field = 'cwd', path_format = ':~' }),
-          C.text({
-            get = function(item)
-              return ('%d files'):format(#item.files)
-            end,
-          }),
-          C.time({ field = 'updated_at', format = '%Y-%m-%d %H:%M', searchable = true }),
+          C.time({ field = 'updated_at', format = '%Y-%m-%d %H:%M', min_width = 16, searchable = true }),
           C.text({
             get = function(item)
               return item.missing and '[missing]' or nil
