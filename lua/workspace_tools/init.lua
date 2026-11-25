@@ -188,6 +188,17 @@ local function automatic_allowed(target_cwd)
   return true
 end
 
+local function prepare_automatic_save()
+  local git = package.loaded.git_tools
+  if type(git) ~= 'table' or type(git.close_compares) ~= 'function' then
+    return true
+  end
+
+  local ok, closed = pcall(git.close_compares)
+  -- Closing Compare can return to an editing tab with a different cwd.
+  return ok and closed == true and automatic_allowed()
+end
+
 function M.setup(opts)
   config.setup(opts)
   generation = generation + 1
@@ -234,11 +245,15 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd('VimLeavePre', {
     group = group,
     callback = function()
-      if config.options.auto_save and automatic_allowed() and #session.files() > 0 then
-        local _, err = M.save()
-        if err then
-          notify.send(err)
-        end
+      if not config.options.auto_save or not automatic_allowed() or #session.files() == 0 then
+        return
+      end
+      if not prepare_automatic_save() then
+        return
+      end
+      local _, err = M.save()
+      if err then
+        notify.send(err)
       end
     end,
   })

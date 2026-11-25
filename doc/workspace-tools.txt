@@ -197,6 +197,11 @@ files keyed by `entry.id`, without restarting processes. Without these hooks,
 only the native editing session is restored. If removing task-tools, remove or
 guard its hooks too; calls to a missing plugin can fail the operation.
 
+git-tools.nvim: On exit, automatic save closes Compare tabs from the loaded
+GitTools plugin before capturing the editing layout. If the comparison tabs
+cannot close safely, the previous session is kept. Manual saves keep the
+current layout.
+
 auto-session: Existing records are not imported. Disable its automatic session
 hooks before switching to workspace-tools.
 
