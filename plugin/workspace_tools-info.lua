@@ -1,4 +1,8 @@
 -- Explicit inspection does not configure or start the plugin.
+if not require('workspace_tools.requirements').check() then
+  return
+end
+
 require('workspace_tools.user_command').create('WorkspaceInfo', function()
   vim.notify(
     vim.inspect({

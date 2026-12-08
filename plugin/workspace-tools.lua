@@ -3,8 +3,9 @@ if vim.g.loaded_workspace_tools then
 end
 vim.g.loaded_workspace_tools = true
 local notify = require('workspace_tools.notify')
-if vim.fn.has('nvim-0.11') == 0 then
-  notify.send('Requires Neovim 0.11+', vim.log.levels.ERROR)
+local version, err = require('workspace_tools.requirements').check()
+if not version then
+  notify.send(err, vim.log.levels.ERROR)
   return
 end
 

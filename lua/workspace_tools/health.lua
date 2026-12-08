@@ -2,16 +2,18 @@ local M = {}
 
 function M.check()
   vim.health.start('workspace-tools.nvim')
-  if vim.fn.has('nvim-0.11') == 0 then
-    vim.health.error('Neovim 0.11+ is required', { 'Upgrade Neovim' })
+  local version, err = require('workspace_tools.requirements').check()
+  if not version then
+    vim.health.error(err, { 'Check the Neovim and base-tools.nvim versions in the installation requirements' })
     return
   end
+  vim.health.ok('base-tools.nvim ' .. version .. ' is compatible')
   local issues = {}
   local function problem(level, message, advice)
     issues[#issues + 1] = { level = level, message = message, advice = advice }
   end
   local plugin = package.loaded.workspace_tools
-  local state = plugin and plugin.status()
+  local state = type(plugin) == 'table' and plugin.status()
   if not state or not state.initialized then
     vim.health.info('Not configured; workspace checks skipped.')
     return

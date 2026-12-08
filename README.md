@@ -9,11 +9,14 @@ Save editing workspaces and search their restoration history.
 
 ## Requirements
 
-Neovim **0.11+**. No required plugin dependencies. See
+Neovim **0.12+** and `Jacky-Lzx/base-tools.nvim` 0.1.x (at least 0.1.15) are required. See
 [plugin integrations and fallbacks](doc/workspace-tools.txt)
 (`:help workspace-tools-integrations`).
 
 ## Installation
+
+With a version of plugin-tools.nvim that supports repository manifests,
+[`plugin-tools.json`](plugin-tools.json) pulls in base-tools.nvim.
 
 With lazy.nvim:
 
@@ -21,11 +24,12 @@ With lazy.nvim:
 {
   "Jacky-Lzx/workspace-tools.nvim",
   main = "workspace_tools",
+  dependencies = { "Jacky-Lzx/base-tools.nvim" },
   opts = {},
 }
 ```
 
-Or put this repository on `runtimepath`, then call:
+Or put this repository and base-tools.nvim on `runtimepath`, then call:
 
 ```lua
 require("workspace_tools").setup({})

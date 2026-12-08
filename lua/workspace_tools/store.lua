@@ -1,3 +1,4 @@
+local file = require('base_tools.file')
 local M = {}
 
 function M.normalize(path)
@@ -33,22 +34,7 @@ end
 
 -- Exclusive, private temporary files; rename commits a complete bundle in one step.
 function M.write_file(path, data)
-  local fd, err = vim.uv.fs_open(path, 'wx', 384)
-  assert(fd, err)
-  local ok, failure = pcall(function()
-    local offset = 0
-    while offset < #data do
-      local count, write_err = vim.uv.fs_write(fd, data:sub(offset + 1), offset)
-      assert(count and count > 0, write_err or 'short write')
-      offset = offset + count
-    end
-    assert(vim.uv.fs_fsync(fd))
-  end)
-  local closed, close_err = vim.uv.fs_close(fd)
-  if not ok or not closed then
-    vim.uv.fs_unlink(path)
-    error(failure or close_err)
-  end
+  assert(file.write_exclusive(path, data))
 end
 
 function M.write(entry)
