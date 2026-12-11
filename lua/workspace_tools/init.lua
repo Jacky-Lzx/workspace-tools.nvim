@@ -5,6 +5,7 @@ local M = {}
 local config = require('workspace_tools.config')
 local store = require('workspace_tools.store')
 local session = require('workspace_tools.session')
+local session_providers = require('workspace_tools.session_providers')
 local notify = require('workspace_tools.notify')
 local unregister_commands
 local generation = 0
@@ -99,19 +100,23 @@ end
 ---@return table? workspace, string? error, integer? level
 local function save(opts, reason)
   return operation(function()
-    local cwd, name = current(opts and opts.name)
-    local id, timestamp = store.id(cwd, name), now()
-    local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
-    entry.updated_at, entry.accessed_at = timestamp, timestamp
-    entry.files = session.files()
     local ctx = { reason = reason }
-    hooks('pre_save', entry, ctx)
-    entry.session = session.capture()
-    entry.files = session.files()
-    store.write(entry)
-    state.active, state.blocked, state.explicit = store.metadata(entry), false, true
-    hooks('post_save', entry, ctx)
-    return store.metadata(entry)
+    return session_providers.run('save', ctx, function()
+      local cwd, name = current(opts and opts.name)
+      local id, timestamp = store.id(cwd, name), now()
+      local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
+      entry.updated_at, entry.accessed_at = timestamp, timestamp
+      entry.files = session.files()
+      ctx.entry = store.metadata(entry)
+      hooks('pre_save', entry, ctx)
+      entry.session = session.capture(ctx)
+      entry.files = session.files()
+      ctx.entry = store.metadata(entry)
+      store.write(entry)
+      state.active, state.blocked, state.explicit = store.metadata(entry), false, true
+      hooks('post_save', entry, ctx)
+      return store.metadata(entry)
+    end)
   end)
 end
 
@@ -129,12 +134,13 @@ local function restore(target, reason)
     local entry = resolve(target)
     assert(vim.fn.isdirectory(entry.cwd) == 1, 'workspace directory no longer exists: ' .. entry.cwd)
     session.check_modified()
-    local ctx = { reason = reason }
+    local ctx = { entry = store.metadata(entry), reason = reason }
     hooks('pre_restore', entry, ctx)
-    session.restore(entry)
+    session.restore(entry, ctx)
     entry.accessed_at = now()
     store.write(entry)
     state.active, state.explicit = store.metadata(entry), true
+    ctx.entry = store.metadata(entry)
     hooks('post_restore', entry, ctx)
     state.blocked = false
     return store.metadata(entry)
@@ -144,6 +150,13 @@ end
 ---Restore by metadata, ID, name in the current directory, or current workspace.
 function M.restore(target)
   return restore(target, 'manual_restore')
+end
+
+---Register a plugin that needs to suppress and restore its UI around session capture or restore.
+---@param provider workspace_tools.SessionProvider
+---@return { remove: fun(self: table) }
+function M.register_session_provider(provider)
+  return session_providers.register(provider)
 end
 
 ---List metadata in most-recently-used order; query uses native fuzzy matching.

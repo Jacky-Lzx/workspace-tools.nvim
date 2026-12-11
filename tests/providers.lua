@@ -1,0 +1,189 @@
+local root = vim.fn.getcwd()
+vim.opt.rtp:prepend(root)
+local workspace = require('workspace_tools')
+local store = require('workspace_tools.store')
+local temp = store.normalize(assert(vim.env.WORKSPACE_TEST_DIR))
+local project = temp .. '/project'
+vim.fn.mkdir(project, 'p')
+vim.fn.writefile({ 'one' }, project .. '/one.txt')
+vim.fn.writefile({ 'two' }, project .. '/two.txt')
+vim.api.nvim_set_current_dir(project)
+workspace.setup({ directory = temp .. '/state', auto_save = false })
+
+local function same(actual, expected, label)
+  assert(vim.deep_equal(actual, expected), label .. ': ' .. vim.inspect(actual))
+end
+
+local events = {}
+local function record(event)
+  events[#events + 1] = event
+end
+
+local function provider(name, priority)
+  return {
+    name = name,
+    priority = priority,
+    before_save = function(ctx)
+      record(name .. ':before_save')
+      assert(ctx.reason == 'manual_save')
+      return name
+    end,
+    after_save = function(_, state)
+      record(name .. ':after_save')
+      assert(state == name)
+    end,
+    before_capture = function(ctx)
+      record(name .. ':before_capture')
+      assert(ctx.entry and ctx.entry.cwd == project)
+      return name
+    end,
+    after_capture = function(_, state)
+      record(name .. ':after_capture')
+      assert(state == name)
+    end,
+    before_restore = function(ctx)
+      record(name .. ':before_restore')
+      assert(ctx.reason == 'manual_restore' and ctx.entry and ctx.entry.cwd == project)
+      return name
+    end,
+    after_restore = function(_, state)
+      record(name .. ':after_restore')
+      assert(state == name)
+    end,
+  }
+end
+
+local first = workspace.register_session_provider(provider('first'))
+local second = workspace.register_session_provider(provider('second'))
+local saved = assert(workspace.save())
+same(events, {
+  'first:before_save',
+  'second:before_save',
+  'first:before_capture',
+  'second:before_capture',
+  'second:after_capture',
+  'first:after_capture',
+  'second:after_save',
+  'first:after_save',
+}, 'save lifecycle order')
+
+events = {}
+assert(workspace.restore(saved))
+same(events, {
+  'first:before_restore',
+  'second:before_restore',
+  'second:after_restore',
+  'first:after_restore',
+}, 'restore lifecycle order')
+first:remove()
+second:remove()
+
+-- Priorities reorder before callbacks and reverse after callbacks.
+events = {}
+local late = workspace.register_session_provider({
+  name = 'late',
+  priority = 10,
+  before_capture = function()
+    record('late:before')
+  end,
+  after_capture = function()
+    record('late:after')
+  end,
+})
+local early = workspace.register_session_provider({
+  name = 'early',
+  priority = -10,
+  before_capture = function()
+    record('early:before')
+  end,
+  after_capture = function()
+    record('early:after')
+  end,
+})
+assert(workspace.save())
+same(events, { 'early:before', 'late:before', 'late:after', 'early:after' }, 'provider priority order')
+late:remove()
+early:remove()
+
+-- A failed before callback still tears down providers that were already prepared.
+events = {}
+local probe = workspace.register_session_provider({
+  name = 'probe',
+  before_save = function()
+    record('probe:before_save')
+    return 'save'
+  end,
+  before_capture = function()
+    record('probe:before_capture')
+    return 'prepared'
+  end,
+  after_capture = function(ctx, state)
+    record('probe:after_capture')
+    assert(state == 'prepared')
+    assert(ctx.error and ctx.error:find('boom', 1, true), 'after_capture must receive the primary failure')
+  end,
+  after_save = function(ctx, state)
+    record('probe:after_save')
+    assert(state == 'save')
+    assert(ctx.error and ctx.error:find('boom', 1, true), 'after_save must receive the primary failure')
+  end,
+})
+local failing = workspace.register_session_provider({
+  name = 'failing',
+  priority = 10,
+  before_capture = function()
+    error('boom')
+  end,
+  after_capture = function()
+    error('failing after_capture must not run')
+  end,
+})
+local entry, err = workspace.save()
+assert(not entry and err and err:find('boom', 1, true), 'provider failure must surface')
+same(
+  events,
+  { 'probe:before_save', 'probe:before_capture', 'probe:after_capture', 'probe:after_save' },
+  'failed save teardown'
+)
+probe:remove()
+failing:remove()
+
+-- after_restore runs when sourcing the saved session fails.
+local broken_id = store.id(project, 'broken provider record')
+store.write({
+  version = 1,
+  id = broken_id,
+  cwd = project,
+  name = 'broken provider record',
+  created_at = 1,
+  updated_at = 1,
+  accessed_at = 1,
+  files = {},
+  session = 'this is invalid vimscript\n',
+})
+local restored_state
+local restore_probe = workspace.register_session_provider({
+  name = 'restore-probe',
+  before_restore = function(ctx)
+    assert(ctx.entry and ctx.entry.id == broken_id)
+    return { phase = 'restore' }
+  end,
+  after_restore = function(ctx, state)
+    restored_state = { state = state, error = ctx.error }
+  end,
+})
+entry, err = workspace.restore({ id = broken_id })
+assert(not entry and err, 'broken session must fail')
+assert(restored_state and restored_state.state.phase == 'restore' and restored_state.error, 'after_restore must run')
+restore_probe:remove()
+
+-- Duplicate provider names and malformed callbacks are rejected.
+local duplicate = workspace.register_session_provider({ name = 'duplicate' })
+local ok = pcall(workspace.register_session_provider, { name = 'duplicate' })
+assert(not ok, 'duplicate provider names must be rejected')
+duplicate:remove()
+ok = pcall(workspace.register_session_provider, { name = 'invalid', before_capture = true })
+assert(not ok, 'non-function callbacks must be rejected')
+
+print('PASS session providers: lifecycle, ordering, teardown on failure and validation')
+vim.cmd('qa!')

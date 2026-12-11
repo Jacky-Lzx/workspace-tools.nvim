@@ -133,6 +133,58 @@ are fractional seconds. `status()` returns a copy of lifecycle state,
 including `active`, `stopped` and `blocked`.
 
 ==============================================================================
+SESSION PROVIDERS                                *workspace-tools-providers*
+
+Plugins that own special windows, floating terminals or prompt buffers can
+register a session provider. Providers suppress their UI before :mksession and
+restore it afterwards, and receive matching callbacks around session restore.
+
+>lua
+    local handle = require('workspace_tools').register_session_provider({
+      name = 'my-plugin',
+      priority = 0, -- Lower values run earlier; after callbacks run in reverse.
+      before_capture = function(ctx)
+        local state = { open = my_ui.is_open() }
+        my_ui.close()
+        return state
+      end,
+      after_capture = function(ctx, state)
+        -- ctx.error is set when capture or another provider failed.
+        if state.open and (ctx.error or ctx.reason ~= 'exit_save') then
+          my_ui.open()
+        end
+      end,
+      before_restore = function()
+        my_ui.close()
+      end,
+      after_restore = function(ctx)
+        if not ctx.error then
+          my_ui.refresh(ctx.entry.cwd)
+        end
+      end,
+      owns_buffer = function(buf)
+        return my_ui.is_owned(buf)
+      end,
+    })
+
+    -- Remove the provider when the owning plugin is unloaded.
+    handle:remove()
+<
+`before_capture` and `before_restore` receive a context with `reason`, `entry`
+and, for after callbacks, `error`. `before_save` runs before the workspace cwd
+is resolved; `before_capture` runs after the target metadata is known and before
+:mksession. `before_restore` runs before the session is sourced. After callbacks
+always run, in reverse order, even when the operation fails. An error from a
+before callback aborts the operation after already-prepared providers are torn
+down. After-callback errors are reported without hiding the primary failure.
+`owns_buffer` marks plugin-owned buffers so they are exempt from the modified
+buffer guard and old-buffer cleanup.
+
+Prefer a provider over `close_filetypes_on_save` for temporary UI. The filetype
+list remains as a legacy fallback that closes matching buffers and does not
+reopen them.
+
+==============================================================================
 OPTIONS                                              *workspace-tools-options*
 
 Defaults passed to `require('workspace_tools').setup()`: >lua
@@ -177,7 +229,8 @@ Defaults passed to `require('workspace_tools').setup()`: >lua
     })
 <
 See |'sessionoptions'| for native flag meanings, |workspace-tools-search| for
-custom pickers and |workspace-tools-integrations| for optional integrations.
+custom pickers, |workspace-tools-providers| for plugin UI lifecycle hooks and
+|workspace-tools-integrations| for optional integrations.
 
 Pass `{}` to clear list options. Suppression matches exact canonical
 directories and affects automatic operations only. No project-root discovery
@@ -288,8 +341,10 @@ allows later exit saving. `auto_restore` restores only the current directory's
 default workspace, including setup after |VimEnter|, and does not watch
 |DirChanged|.
 
-Hooks receive copied metadata; pre-hooks can abort the operation. Post-hooks
-run after the action and cannot roll it back. For task persistence, see
+Hooks receive copied metadata and a context with `reason`; pre-hooks can abort
+the operation. Post-hooks run after the action and cannot roll it back. Session
+providers get paired before/after callbacks; their after callbacks run even
+when capture or restore fails. For task persistence, see
 |workspace-tools-integrations|. `list()` returns entries plus corrupt-record
 errors without hiding valid history.
 
