@@ -1,13 +1,11 @@
 local file = require('base_tools.file')
+local base_path = require('base_tools.path')
 local M = {}
 
-function M.normalize(path)
-  if path == '~' or path:sub(1, 2) == '~/' then
-    path = vim.fn.expand('~') .. path:sub(2)
-  end
-  path = vim.fs.normalize(vim.fn.fnamemodify(path, ':p'), { expand_env = false })
-  path = vim.uv.fs_realpath(path) or path
-  return path == '/' and path or path:gsub('/+$', '')
+function M.normalize(value)
+  -- fnamemodify(':p') resolved an empty path to the current directory.
+  local absolute = base_path.absolute(value == '' and vim.fn.getcwd() or value)
+  return vim.uv.fs_realpath(absolute) or absolute
 end
 
 function M.directory()
@@ -38,19 +36,13 @@ function M.write_file(path, data)
 end
 
 function M.write(entry)
-  local temp = M.temporary('.json')
-  local ok, err = pcall(function()
-    local bundle = vim.deepcopy(entry)
-    -- mksession's bytewise quoting of UTF-8 option values is not itself valid UTF-8.
-    bundle.session = vim.base64.encode(entry.session)
-    bundle.session_encoding = 'base64'
-    M.write_file(temp, vim.json.encode(bundle))
-    assert(vim.uv.fs_rename(temp, M.path(entry.id)))
-  end)
-  if not ok then
-    vim.uv.fs_unlink(temp)
-    error(err)
-  end
+  local bundle = vim.deepcopy(entry)
+  -- mksession's bytewise quoting of UTF-8 option values is not itself valid UTF-8.
+  bundle.session = vim.base64.encode(entry.session)
+  bundle.session_encoding = 'base64'
+  M.prepare()
+  local written, err = file.write_atomic(M.path(entry.id), vim.json.encode(bundle))
+  assert(written, err)
 end
 
 function M.read(id)

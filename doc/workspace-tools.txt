@@ -19,7 +19,7 @@ CONTENTS                                                     *workspace-tools*
 ==============================================================================
 QUICK START                                       *workspace-tools-quickstart*
 
-Requires Neovim 0.12+ and base-tools.nvim 0.1.x (at least 0.1.15). Optional
+Requires Neovim 0.12+ and base-tools.nvim 0.1.x (at least 0.1.17). Optional
 integrations and fallbacks are described in |workspace-tools-integrations|.
 
 >lua

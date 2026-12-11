@@ -9,7 +9,7 @@ Save editing workspaces and search their restoration history.
 
 ## Requirements
 
-Neovim **0.12+** and `Jacky-Lzx/base-tools.nvim` 0.1.x (at least 0.1.15) are required. See
+Neovim **0.12+** and `Jacky-Lzx/base-tools.nvim` 0.1.x (at least 0.1.17) are required. See
 [plugin integrations and fallbacks](doc/workspace-tools.txt)
 (`:help workspace-tools-integrations`).
 

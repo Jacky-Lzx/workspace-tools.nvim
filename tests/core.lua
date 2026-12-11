@@ -99,6 +99,18 @@ assert(saved.name == '' and #saved.files == 2 and not saved.session)
 assert(vim.o.sessionoptions == options, 'save mutated global sessionoptions')
 assert(store.read(saved.id).session:find('tabnew', 1, true))
 assert(vim.fn.getfperm(store.path(saved.id)) == 'rw-------', 'bundle is not private')
+
+-- A failed replacement raises instead of publishing a partial bundle.
+local current = store.read(saved.id)
+current.updated_at = current.updated_at + 1
+local atomic = require('base_tools.file').write_atomic
+require('base_tools.file').write_atomic = function()
+  return nil, 'disk full', 'ENOSPC'
+end
+local written, write_err = pcall(store.write, current)
+require('base_tools.file').write_atomic = atomic
+assert(not written and tostring(write_err):find('disk full', 1, true), 'write failure must surface')
+assert(store.read(saved.id).updated_at == saved.updated_at, 'failed write replaced the bundle')
 assert(#calls == 1 and calls[1] == 'pre_save')
 
 -- Clean workspace switch restores real split/tab/view state and removes old hidden files.
@@ -266,6 +278,7 @@ assert(workspace.status().stopped)
 must(workspace.delete(named.id))
 assert(not store.read(named.id))
 assert(#vim.fn.glob(store.directory() .. '/.tmp-*', false, true) == 0, 'temporary file leaked')
+assert(#vim.fn.glob(store.directory() .. '/*.json.tmp-*', false, true) == 0, 'temporary file leaked')
 
 -- Window and tab local directories survive, without changing the caller's global options.
 vim.cmd('tabonly | only')
