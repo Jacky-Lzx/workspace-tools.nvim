@@ -146,7 +146,7 @@ local actions = {
 }
 
 function M.register()
-  registry.create_group('WorkspaceTools', {
+  return registry.create_group('WorkspaceTools', {
     default = 'menu',
     menu = {
       select = function(items, opts, on_choice)

@@ -1,25 +1,30 @@
 vim.opt.rtp:prepend(vim.fn.getcwd())
-local entry = 'plugin/workspace-tools.lua'
 local api = vim.api
+vim.cmd('runtime! plugin/*.lua')
+assert(vim.fn.exists(':WorkspaceTools') == 0, 'runtime scripts registered a command before setup')
+local workspace = require('workspace_tools')
+assert(vim.fn.exists(':WorkspaceTools') == 0, 'require registered a command before setup')
+assert(not package.loaded['workspace_tools.commands'], 'require loaded the command module before setup')
 local user_command_runs = 0
 api.nvim_create_user_command('WorkspaceTools', function()
   user_command_runs = user_command_runs + 1
 end, {})
-local ok, err = pcall(dofile, entry)
+local options = require('workspace_tools.config').options
+local ok, err = pcall(workspace.setup, { auto_save = false })
 assert(not ok and err:find('Command already exists: WorkspaceTools', 1, true), err)
+assert(require('workspace_tools.config').options == options and not workspace.status().initialized)
 vim.cmd('WorkspaceTools')
-assert(user_command_runs == 1, 'startup replaced an existing command')
+assert(user_command_runs == 1, 'setup replaced an existing command')
 api.nvim_del_user_command('WorkspaceTools')
 
-dofile(entry)
+workspace.setup({ auto_save = false })
 local commands = api.nvim_get_commands({})
 assert(commands.WorkspaceTools)
 for _, name in ipairs({ 'Save', 'Restore', 'Search', 'Last', 'Delete', 'Stop', 'Start', 'Info' }) do
   assert(not commands['Workspace' .. name], 'registered a legacy top-level command')
 end
-dofile(entry)
+workspace.setup({ auto_save = false })
 assert(vim.deep_equal(api.nvim_get_commands({}).WorkspaceTools, commands.WorkspaceTools))
-assert(not package.loaded.workspace_tools, 'registering commands loaded the workspace API')
 assert(not package.loaded['selection_tools.command_menu'], 'startup loaded the optional command menu')
 
 local candidates = vim.fn.getcompletion('WorkspaceTools ', 'cmdline')
@@ -30,8 +35,8 @@ assert(
   )
 )
 assert(vim.deep_equal(vim.fn.getcompletion('WorkspaceTools re', 'cmdline'), { 'restore' }))
-assert(not package.loaded.workspace_tools, 'completing subcommands loaded the workspace API')
 
+workspace.disable()
 local picked
 vim.ui.select = function(items, opts, on_choice)
   assert(opts.prompt == 'WorkspaceTools')
@@ -49,12 +54,19 @@ vim.ui.select = function(items, opts, on_choice)
   end
 end
 vim.cmd('WorkspaceTools')
-assert(not package.loaded.workspace_tools, 'cancelling the menu loaded the workspace API')
+assert(not workspace.status().initialized, 'cancelling the menu resumed automatic operations')
 picked = 'info'
 vim.notify = function(_, level, opts)
   assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
   assert(opts.body:find('initialized = false', 1, true))
 end
 vim.cmd('WorkspaceTools menu')
-assert(package.loaded.workspace_tools and not require('workspace_tools').status().initialized)
-print('Workspace command: collision, cold startup, subcommands, completion, menu and inspection passed')
+assert(not workspace.status().initialized, 'inspecting resumed automatic operations')
+
+api.nvim_create_user_command('WorkspaceTools', function()
+  user_command_runs = user_command_runs + 1
+end, { force = true })
+workspace.dispose()
+vim.cmd('WorkspaceTools')
+assert(user_command_runs == 2, 'dispose removed a replacement command')
+print('Workspace command: explicit setup, ownership, subcommands, completion, menu and inspection passed')

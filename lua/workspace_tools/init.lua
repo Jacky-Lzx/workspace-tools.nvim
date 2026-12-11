@@ -6,6 +6,7 @@ local config = require('workspace_tools.config')
 local store = require('workspace_tools.store')
 local session = require('workspace_tools.session')
 local notify = require('workspace_tools.notify')
+local unregister_commands
 local generation = 0
 local state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
 
@@ -203,7 +204,11 @@ local function prepare_automatic_save()
 end
 
 function M.setup(opts)
-  config.setup(opts)
+  local options = config.resolve(opts)
+  if not unregister_commands then
+    unregister_commands = require('workspace_tools.commands').register()
+  end
+  config.options = options
   generation = generation + 1
   local version = generation
   state.initialized = true
@@ -279,6 +284,10 @@ end
 
 function M.dispose()
   M.disable()
+  if unregister_commands then
+    unregister_commands()
+    unregister_commands = nil
+  end
   state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
   config.setup()
 end

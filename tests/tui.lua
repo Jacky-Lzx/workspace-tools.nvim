@@ -1,6 +1,5 @@
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
-vim.cmd('runtime plugin/workspace-tools.lua')
 local directory = assert(vim.env.WORKSPACE_TEST_DIR)
 local case = assert(vim.env.WORKSPACE_TEST_CASE)
 local workspace = require('workspace_tools')

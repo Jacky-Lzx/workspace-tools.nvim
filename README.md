@@ -37,9 +37,10 @@ require("workspace_tools").setup({})
 
 ## Usage
 
-Default setup saves on exit and leaves startup restoration disabled. Set
-`auto_restore = true` to enable it. Native sessions do not store unsaved text;
-save or discard modified buffers before restoring.
+Call `require("workspace_tools").setup({})` to register `:WorkspaceTools` and
+configure automatic operations. Default setup saves on exit. Set
+`auto_restore = true` to restore at startup. Save or discard modified buffers
+before restoring.
 
 Open the command menu with `:WorkspaceTools`, or run a subcommand directly.
 

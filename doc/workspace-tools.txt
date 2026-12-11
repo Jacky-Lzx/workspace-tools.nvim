@@ -34,8 +34,8 @@ package-manager examples are in README.md.
 ==============================================================================
 SETUP                                                  *workspace-tools-setup*
 
-Automatic operations require `setup()`. Commands can initialize the plugin
-lazily with defaults. To opt into startup restoration: >lua
+Call `setup()` to register |:WorkspaceTools| and configure automatic
+operations. To opt into startup restoration: >lua
     require('workspace_tools').setup({
       auto_save = true,
       auto_restore = true,
@@ -48,10 +48,11 @@ LIFECYCLE                                          *workspace-tools-lifecycle*
 
 `setup(opts)` copies fresh defaults, merges dictionaries and replaces lists,
 including empty lists. Validation completes before live handlers change.
-`disable()` pauses automatic save/restore and invalidates queued startup work;
-`enable()` resumes with retained options. `dispose()` releases handlers and
-resets configuration/session tracking without deleting saved records or source
-buffers. Disposal is safe to repeat. Explicit operations can initialize again.
+`disable()` pauses automatic save/restore, invalidates queued startup work, and
+keeps |:WorkspaceTools| available. `enable()` resumes with retained options.
+`dispose()` releases handlers and the command, resets configuration and session
+tracking, and preserves saved records and source buffers. Disposal is safe to
+repeat. Call `setup()` to register the command again.
 
 ==============================================================================
 COMMANDS                                            *workspace-tools-commands*
@@ -96,7 +97,7 @@ COMMANDS                                            *workspace-tools-commands*
                                                             *:WorkspaceTools-info*
 `:WorkspaceTools info`
     Inspect lifecycle state, the storage directory, workspace metadata and
-    corrupt-record errors without configuring or starting the plugin.
+    corrupt-record errors.
 
 Names may contain spaces. Omitted names refer to the active workspace in the
 current directory, falling back to the unnamed default. Explicitly passing
@@ -278,11 +279,10 @@ another session plugin, see |workspace-tools-integrations|.
 ==============================================================================
 TROUBLESHOOTING                              *workspace-tools-troubleshooting*
 
-Run `:checkhealth workspace_tools` for corrupt records and blocked automatic
-saving. Before workspace setup, it reports that checks were skipped; it does
-not configure the plugin. Use `:WorkspaceTools info` to inspect lifecycle state,
-storage location, metadata (including missing directories) and record errors
-without starting automatic operations.
+Run `:checkhealth workspace_tools` for dependency errors, corrupt records and
+blocked automatic saving. Before setup, it checks dependencies and skips saved
+records. After setup, use `:WorkspaceTools info` to inspect lifecycle state,
+storage location, metadata (including missing directories) and record errors.
 
 For missing optional plugins and fallbacks, see |workspace-tools-integrations|.
 
