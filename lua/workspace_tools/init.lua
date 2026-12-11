@@ -16,8 +16,7 @@ local function now()
 end
 
 local function hooks(event, entry)
-  for _, callback in ipairs(config.options.hooks[event] or {}) do
-    assert(type(callback) == 'function', 'workspace hooks must be functions')
+  for _, callback in ipairs(config:get('hooks', event)) do
     if callback(store.metadata(entry)) == false then
       error(event .. ' hook cancelled operation')
     end
@@ -184,7 +183,7 @@ local function automatic_allowed(target_cwd)
     end
   end
   local cwd = target_cwd or store.normalize(vim.fn.getcwd())
-  for _, path in ipairs(config.options.suppressed_dirs) do
+  for _, path in ipairs(config:get('suppressed_dirs')) do
     if cwd == store.normalize(path) then
       return false
     end
@@ -204,11 +203,11 @@ local function prepare_automatic_save()
 end
 
 function M.setup(opts)
-  local options = config.resolve(opts)
-  if not unregister_commands then
-    unregister_commands = require('workspace_tools.commands').register()
-  end
-  config.options = options
+  config:configure(opts, function()
+    if not unregister_commands then
+      unregister_commands = require('workspace_tools.commands').register()
+    end
+  end)
   generation = generation + 1
   local version = generation
   state.initialized = true
@@ -229,7 +228,7 @@ function M.setup(opts)
       return
     end
     state.startup_done = true
-    if not config.options.auto_restore then
+    if not config:get('auto_restore') then
       return
     end
     local cwd = store.normalize(vim.fn.getcwd())
@@ -253,12 +252,14 @@ function M.setup(opts)
   vim.api.nvim_create_autocmd('VimLeavePre', {
     group = group,
     callback = function()
-      if not config.options.auto_save or not automatic_allowed() or #session.files() == 0 then
+      if not config:get('auto_save') or not automatic_allowed() or #session.files() == 0 then
         return
       end
+
       if not prepare_automatic_save() then
         return
       end
+
       local _, err = M.save()
       if err then
         notify.send(err)
@@ -277,7 +278,7 @@ end
 
 function M.enable()
   if not state.initialized then
-    M.setup(config.options)
+    M.setup(config:get())
   end
   return M
 end
@@ -289,7 +290,7 @@ function M.dispose()
     unregister_commands = nil
   end
   state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
-  config.setup()
+  config:reset()
 end
 
 return M

@@ -175,7 +175,7 @@ function M.open(opts)
     notify.send('No saved workspaces. Use `:WorkspaceTools save` to create one.', vim.log.levels.INFO)
     return
   end
-  local picker = opts.picker or require('workspace_tools.config').options.picker
+  local picker = opts.picker or require('workspace_tools.config'):get('picker')
   if type(picker) == 'function' then
     if opts.query and opts.query ~= '' then
       items = vim.fn.matchfuzzy(items, opts.query, { key = 'search' })

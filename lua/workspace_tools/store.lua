@@ -11,7 +11,7 @@ function M.normalize(path)
 end
 
 function M.directory()
-  return M.normalize(require('workspace_tools.config').options.directory)
+  return M.normalize(require('workspace_tools.config'):get('directory'))
 end
 
 function M.id(cwd, name)

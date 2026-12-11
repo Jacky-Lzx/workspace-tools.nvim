@@ -26,7 +26,7 @@ function M.check_modified()
 end
 
 local function close_transient()
-  local excluded = require('workspace_tools.config').options.close_filetypes_on_save
+  local excluded = require('workspace_tools.config'):get('close_filetypes_on_save')
   -- Match the existing configuration: close disposable UI buffers before saving.
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
     if vim.tbl_contains(excluded, vim.bo[buf].filetype) then
@@ -42,7 +42,7 @@ function M.capture()
   local sessionoptions, current_session = vim.o.sessionoptions, vim.v.this_session
   local ok, result = pcall(function()
     close_transient()
-    vim.o.sessionoptions = require('workspace_tools.config').options.sessionoptions
+    vim.o.sessionoptions = require('workspace_tools.config'):get('sessionoptions')
     -- mksession otherwise creates its output with the process umask.
     store.write_file(temp, '')
     vim.cmd('silent mksession! ' .. vim.fn.fnameescape(temp))

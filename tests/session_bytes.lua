@@ -22,7 +22,7 @@ end
 
 -- Compare against mksession's exact bytes, before any workspace serialization.
 local options, current_session = vim.o.sessionoptions, vim.v.this_session
-vim.o.sessionoptions = require('workspace_tools.config').options.sessionoptions
+vim.o.sessionoptions = require('workspace_tools.config'):get('sessionoptions')
 vim.cmd('mksession! ' .. vim.fn.fnameescape(directory .. '/native.vim'))
 vim.o.sessionoptions, vim.v.this_session = options, current_session
 local file = assert(io.open(directory .. '/native.vim', 'rb'))

@@ -9,10 +9,11 @@ local user_command_runs = 0
 api.nvim_create_user_command('WorkspaceTools', function()
   user_command_runs = user_command_runs + 1
 end, {})
-local options = require('workspace_tools.config').options
+local config = require('workspace_tools.config')
+local options = config:get()
 local ok, err = pcall(workspace.setup, { auto_save = false })
 assert(not ok and err:find('Command already exists: WorkspaceTools', 1, true), err)
-assert(require('workspace_tools.config').options == options and not workspace.status().initialized)
+assert(vim.deep_equal(config:get(), options) and not workspace.status().initialized)
 vim.cmd('WorkspaceTools')
 assert(user_command_runs == 1, 'setup replaced an existing command')
 api.nvim_del_user_command('WorkspaceTools')
