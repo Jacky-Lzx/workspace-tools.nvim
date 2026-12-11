@@ -2,12 +2,12 @@ if vim.g.loaded_workspace_tools then
   return
 end
 vim.g.loaded_workspace_tools = true
-local notify = require('workspace_tools.notify')
 local version, err = require('workspace_tools.requirements').check()
 if not version then
-  notify.send(err, vim.log.levels.ERROR)
+  vim.notify(err, vim.log.levels.ERROR, { title = 'workspace-tools', markdown = true })
   return
 end
+local notify = require('workspace_tools.notify')
 
 local function api()
   return require('workspace_tools')

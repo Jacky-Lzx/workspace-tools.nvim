@@ -1,7 +1,8 @@
+local context = require('workspace_tools.context')
 local M = {}
 
 function M.send(message, level)
-  vim.notify(tostring(message), level or vim.log.levels.ERROR, { title = 'workspace-tools', markdown = true })
+  context:notify(message, level or vim.log.levels.ERROR, { title = 'workspace-tools', markdown = true })
 end
 
 function M.code(value)

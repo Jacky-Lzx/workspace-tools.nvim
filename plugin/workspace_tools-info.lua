@@ -3,14 +3,15 @@ if not require('workspace_tools.requirements').check() then
   return
 end
 
+local context = require('workspace_tools.context')
 require('workspace_tools.user_command').create('WorkspaceInfo', function()
-  vim.notify(
+  context:notify(
     vim.inspect({
       state = require('workspace_tools').status(),
       directory = require('workspace_tools.store').directory(),
       records = { require('workspace_tools.store').list() },
     }),
     vim.log.levels.INFO,
-    { title = 'workspace-tools.nvim', filetype = 'lua' }
+    { filetype = 'lua' }
   )
 end, { desc = 'Inspect configuration and current runtime state' })

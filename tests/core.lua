@@ -1,6 +1,7 @@
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
 vim.cmd('runtime plugin/workspace-tools.lua')
+vim.cmd('runtime plugin/workspace_tools-info.lua')
 local workspace = require('workspace_tools')
 local store = require('workspace_tools.store')
 local temp = store.normalize(assert(vim.env.WORKSPACE_TEST_DIR))
@@ -63,18 +64,25 @@ for _, command in ipairs({
   local result = notification(command)
   assert(result.level == vim.log.levels.WARN, command .. ' should warn')
   assert(result.opts.title == 'workspace-tools' and result.opts.markdown == true)
-  assert(not result.message:find('workspace-tools:', 1, true), 'plugin name repeated in body')
-  assert(result.message:find('No saved workspace', 1, true))
-  assert(result.message:find(':Workspace', 1, true), 'missing action hint')
-  assert(not result.message:find('.lua:', 1, true), 'Lua source location leaked')
+  local body = result.opts.body
+  assert(result.opts.source == 'workspace-tools.nvim')
+  assert(result.message == 'workspace-tools.nvim: ' .. body, 'native message should identify its source')
+  assert(body:find('No saved workspace', 1, true))
+  assert(body:find(':Workspace', 1, true), 'missing action hint')
+  assert(not body:find('.lua:', 1, true), 'Lua source location leaked')
   if command ~= 'WorkspaceLast' then
-    assert(result.message:find(require('workspace_tools.notify').code(a), 1, true), 'missing highlighted directory')
+    assert(body:find(require('workspace_tools.notify').code(a), 1, true), 'missing highlighted directory')
   end
   if command:find('missing name', 1, true) then
-    assert(result.message:find('missing name', 1, true), 'missing workspace name')
+    assert(body:find('missing name', 1, true), 'missing workspace name')
   end
 end
-assert(notification('WorkspaceRestore').message:find('`:WorkspaceSave`', 1, true), 'command should use Markdown code')
+assert(notification('WorkspaceRestore').opts.body:find('`:WorkspaceSave`', 1, true), 'command should use Markdown code')
+local info = notification('WorkspaceInfo')
+assert(info.level == vim.log.levels.INFO)
+assert(info.opts.title == 'workspace-tools.nvim' and info.opts.source == 'workspace-tools.nvim')
+assert(info.opts.filetype == 'lua' and info.opts.body:find('state = {', 1, true))
+assert(info.message == 'workspace-tools.nvim: ' .. info.opts.body)
 local absent, message, level = workspace.restore({ id = store.id(a, 'deleted') })
 assert(not absent and level == vim.log.levels.WARN and message:find('with ID', 1, true))
 
