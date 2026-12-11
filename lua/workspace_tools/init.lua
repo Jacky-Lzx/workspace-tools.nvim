@@ -95,6 +95,30 @@ local function resolve(target)
   return found(store.read(store.id(cwd, name)), description)
 end
 
+local function automatic_allowed(target_cwd, ignore_busy)
+  if
+    (not ignore_busy and state.busy)
+    or state.blocked
+    or state.stopped
+    or #vim.api.nvim_list_uis() == 0
+    or state.stdin
+  then
+    return false
+  end
+  if not state.explicit and #state.argv > 0 then
+    if #state.argv ~= 1 or vim.fn.isdirectory(state.argv[1]) ~= 1 then
+      return false
+    end
+  end
+  local cwd = target_cwd or store.normalize(vim.fn.getcwd())
+  for _, path in ipairs(config:get('suppressed_dirs')) do
+    if cwd == store.normalize(path) then
+      return false
+    end
+  end
+  return true
+end
+
 ---@param opts? {name?:string}
 ---@param reason workspace_tools.OperationReason
 ---@return table? workspace, string? error, integer? level
@@ -103,6 +127,10 @@ local function save(opts, reason)
     local ctx = { reason = reason }
     return session_providers.run('save', ctx, function()
       local cwd, name = current(opts and opts.name)
+      if reason == 'exit_save' and not automatic_allowed(cwd, true) then
+        ctx.cancelled = true
+        return nil
+      end
       local id, timestamp = store.id(cwd, name), now()
       local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
       entry.updated_at, entry.accessed_at = timestamp, timestamp
@@ -214,50 +242,6 @@ function M.search(opts)
   return require('workspace_tools.picker').open(opts or {})
 end
 
-local function automatic_allowed(target_cwd, ignore_busy)
-  if
-    (not ignore_busy and state.busy)
-    or state.blocked
-    or state.stopped
-    or #vim.api.nvim_list_uis() == 0
-    or state.stdin
-  then
-    return false
-  end
-  if not state.explicit and #state.argv > 0 then
-    if #state.argv ~= 1 or vim.fn.isdirectory(state.argv[1]) ~= 1 then
-      return false
-    end
-  end
-  local cwd = target_cwd or store.normalize(vim.fn.getcwd())
-  for _, path in ipairs(config:get('suppressed_dirs')) do
-    if cwd == store.normalize(path) then
-      return false
-    end
-  end
-  return true
-end
-
-session_providers.register({
-  name = 'workspace-tools.git-tools',
-  priority = -1000,
-  before_save = function(ctx)
-    if ctx.reason ~= 'exit_save' then
-      return
-    end
-    local git = package.loaded.git_tools
-    if type(git) ~= 'table' or type(git.close_compares) ~= 'function' then
-      return
-    end
-
-    local ok, closed = pcall(git.close_compares)
-    -- Closing Compare can return to an editing tab with a different cwd.
-    if not ok or closed ~= true or not automatic_allowed(nil, true) then
-      ctx.cancelled = true
-    end
-  end,
-})
-
 function M.setup(opts)
   config:configure(opts, function()
     if not unregister_commands then
@@ -318,6 +302,7 @@ function M.setup(opts)
       end
     end,
   })
+  vim.api.nvim_exec_autocmds('User', { pattern = 'WorkspaceToolsReady' })
   return M
 end
 

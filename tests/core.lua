@@ -308,10 +308,20 @@ for _, win in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_list_tabpages()
 end
 assert(local_window, 'window local directory not restored')
 
--- The exit integration discovers GitTools when saving, after workspace setup.
+-- Exit saves resolve cwd after before_save providers and recheck suppression.
 local destination = a .. '/window-local'
 local suppressed = a .. '/tab-local'
 local reasons = {}
+local return_to
+local exit_provider = workspace.register_session_provider({
+  name = 'core-exit-provider',
+  priority = -1000,
+  before_save = function(ctx)
+    if ctx.reason == 'exit_save' and return_to then
+      vim.api.nvim_set_current_dir(return_to)
+    end
+  end,
+})
 workspace.setup({
   directory = temp .. '/automatic state',
   auto_save = true,
@@ -328,43 +338,27 @@ workspace.start()
 vim.api.nvim_set_current_dir(a)
 local notify = require('workspace_tools.notify')
 local list_uis, send = vim.api.nvim_list_uis, notify.send
-local previous_git = package.loaded.git_tools
-local calls_to_close, notifications = 0, 0
-local return_to
+local notifications = 0
 vim.api.nvim_list_uis = function()
   return { {} }
 end
 notify.send = function()
   notifications = notifications + 1
 end
-package.loaded.git_tools = {
-  close_compares = function()
-    calls_to_close = calls_to_close + 1
-    if not return_to then
-      return nil, 'No editing tab available'
-    end
-    vim.api.nvim_set_current_dir(return_to)
-    return true
-  end,
-}
 local manual = must(workspace.save())
-assert(reasons[#reasons] == 'manual_save')
-local prior_bundle = vim.fn.readfile(store.path(manual.id), 'b')
-assert(calls_to_close == 0, 'manual save must retain the comparison')
-vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
-assert(vim.deep_equal(vim.fn.readfile(store.path(manual.id), 'b'), prior_bundle))
+assert(reasons[#reasons] == 'manual_save' and manual.cwd == store.normalize(a))
 return_to = destination
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
 assert(reasons[#reasons] == 'exit_save')
-assert(workspace.status().active.cwd == destination, 'exit save should use the editing tab cwd')
+assert(workspace.status().active.cwd == destination, 'exit save should use the provider-selected cwd')
 assert(store.read(store.id(destination, '')))
 vim.api.nvim_set_current_dir(a)
 return_to = suppressed
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
-assert(not store.read(store.id(suppressed, '')), 'exit save must respect the restored cwd suppression')
-assert(calls_to_close == 3 and notifications == 0)
+assert(not store.read(store.id(suppressed, '')), 'exit save must respect the selected cwd suppression')
+assert(notifications == 0)
 vim.api.nvim_list_uis, notify.send = list_uis, send
-package.loaded.git_tools = previous_git
+exit_provider:remove()
 workspace.disable()
 
 print(

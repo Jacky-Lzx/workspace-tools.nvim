@@ -180,7 +180,8 @@ always run, in reverse order, even when the operation fails. An error from a
 before callback aborts the operation after already-prepared providers are torn
 down. After-callback errors are reported without hiding the primary failure.
 `owns_buffer` marks plugin-owned buffers so they are exempt from the modified
-buffer guard and old-buffer cleanup.
+buffer guard and old-buffer cleanup. When workspace-tools is loaded lazily,
+integrations can wait for `User WorkspaceToolsReady` before registering.
 
 Prefer a provider over `close_filetypes_on_save` for temporary UI. The filetype
 list remains as a legacy fallback that closes matching buffers and does not
@@ -282,10 +283,10 @@ files keyed by `entry.id`, without restarting processes. Without these hooks,
 only the native editing session is restored. If removing task-tools, remove or
 guard its hooks too; calls to a missing plugin can fail the operation.
 
-git-tools.nvim: On exit, automatic save closes Compare tabs from the loaded
-GitTools plugin before capturing the editing layout. If the comparison tabs
-cannot close safely, the previous session is kept. Manual saves keep the
-current layout.
+git-tools.nvim: GitTools registers its own session provider when both plugins
+are loaded. On exit, automatic save closes Compare tabs before capturing the
+editing layout. If the comparison tabs cannot close safely, the previous
+session is kept. Manual saves keep the current layout.
 
 auto-session: Existing records are not imported. Disable its automatic session
 hooks before switching to workspace-tools.

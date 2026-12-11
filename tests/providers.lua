@@ -227,5 +227,17 @@ duplicate:remove()
 ok = pcall(workspace.register_session_provider, { name = 'invalid', before_capture = true })
 assert(not ok, 'non-function callbacks must be rejected')
 
+-- Setup emits a ready event so lazily loaded integrations can register.
+local ready = 0
+local ready_autocmd = vim.api.nvim_create_autocmd('User', {
+  pattern = 'WorkspaceToolsReady',
+  callback = function()
+    ready = ready + 1
+  end,
+})
+workspace.setup({ directory = temp .. '/state', auto_save = false })
+assert(ready == 1, 'setup must emit WorkspaceToolsReady')
+vim.api.nvim_del_autocmd(ready_autocmd)
+
 print('PASS session providers: lifecycle, ordering, teardown on failure and validation')
 vim.cmd('qa!')
