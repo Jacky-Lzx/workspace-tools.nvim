@@ -17,20 +17,23 @@ workspace.setup({
   picker = 'builtin',
   hooks = {
     pre_save = {
-      function(entry)
+      function(entry, ctx)
         assert(entry.id and entry.cwd and entry.files)
+        assert(ctx.reason == 'manual_save')
         calls[#calls + 1] = 'pre_save'
       end,
     },
     post_restore = {
-      function(entry)
+      function(entry, ctx)
         calls[#calls + 1] = 'post_restore'
+        assert(ctx.reason == 'manual_restore')
         assert(store.normalize(vim.fn.getcwd()) == entry.cwd)
       end,
     },
     post_delete = {
-      function()
+      function(_, ctx)
         calls[#calls + 1] = 'post_delete'
+        assert(ctx.reason == 'manual_delete')
       end,
     },
   },
@@ -308,10 +311,18 @@ assert(local_window, 'window local directory not restored')
 -- The exit integration discovers GitTools when saving, after workspace setup.
 local destination = a .. '/window-local'
 local suppressed = a .. '/tab-local'
+local reasons = {}
 workspace.setup({
   directory = temp .. '/automatic state',
   auto_save = true,
   suppressed_dirs = { suppressed },
+  hooks = {
+    pre_save = {
+      function(_, ctx)
+        reasons[#reasons + 1] = ctx.reason
+      end,
+    },
+  },
 })
 workspace.start()
 vim.api.nvim_set_current_dir(a)
@@ -337,12 +348,14 @@ package.loaded.git_tools = {
   end,
 }
 local manual = must(workspace.save())
+assert(reasons[#reasons] == 'manual_save')
 local prior_bundle = vim.fn.readfile(store.path(manual.id), 'b')
 assert(calls_to_close == 0, 'manual save must retain the comparison')
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
 assert(vim.deep_equal(vim.fn.readfile(store.path(manual.id), 'b'), prior_bundle))
 return_to = destination
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
+assert(reasons[#reasons] == 'exit_save')
 assert(workspace.status().active.cwd == destination, 'exit save should use the editing tab cwd')
 assert(store.read(store.id(destination, '')))
 vim.api.nvim_set_current_dir(a)

@@ -10,14 +10,27 @@ local unregister_commands
 local generation = 0
 local state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
 
+---@alias workspace_tools.OperationReason
+---| 'manual_save'
+---| 'exit_save'
+---| 'manual_restore'
+---| 'auto_restore'
+---| 'manual_delete'
+
+---@class workspace_tools.HookContext
+---@field reason workspace_tools.OperationReason
+
 local function now()
   local seconds, microseconds = vim.uv.gettimeofday()
   return seconds + microseconds / 1000000
 end
 
-local function hooks(event, entry)
+---@param event string
+---@param entry table
+---@param ctx workspace_tools.HookContext
+local function hooks(event, entry, ctx)
   for _, callback in ipairs(config:get('hooks', event)) do
-    if callback(store.metadata(entry)) == false then
+    if callback(store.metadata(entry), ctx) == false then
       error(event .. ' hook cancelled operation')
     end
   end
@@ -81,41 +94,56 @@ local function resolve(target)
   return found(store.read(store.id(cwd, name)), description)
 end
 
----Save the effective current directory, or a named workspace within it.
 ---@param opts? {name?:string}
+---@param reason workspace_tools.OperationReason
 ---@return table? workspace, string? error, integer? level
-function M.save(opts)
+local function save(opts, reason)
   return operation(function()
     local cwd, name = current(opts and opts.name)
     local id, timestamp = store.id(cwd, name), now()
     local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
     entry.updated_at, entry.accessed_at = timestamp, timestamp
     entry.files = session.files()
-    hooks('pre_save', entry)
+    local ctx = { reason = reason }
+    hooks('pre_save', entry, ctx)
     entry.session = session.capture()
     entry.files = session.files()
     store.write(entry)
     state.active, state.blocked, state.explicit = store.metadata(entry), false, true
-    hooks('post_save', entry)
+    hooks('post_save', entry, ctx)
     return store.metadata(entry)
   end)
 end
 
----Restore by metadata, ID, name in the current directory, or current workspace.
-function M.restore(target)
+---Save the effective current directory, or a named workspace within it.
+---@param opts? {name?:string}
+---@return table? workspace, string? error, integer? level
+function M.save(opts)
+  return save(opts, 'manual_save')
+end
+
+---@param target table|string|nil
+---@param reason workspace_tools.OperationReason
+local function restore(target, reason)
   return operation(function()
     local entry = resolve(target)
     assert(vim.fn.isdirectory(entry.cwd) == 1, 'workspace directory no longer exists: ' .. entry.cwd)
     session.check_modified()
-    hooks('pre_restore', entry)
+    local ctx = { reason = reason }
+    hooks('pre_restore', entry, ctx)
     session.restore(entry)
     entry.accessed_at = now()
     store.write(entry)
     state.active, state.explicit = store.metadata(entry), true
-    hooks('post_restore', entry)
+    hooks('post_restore', entry, ctx)
     state.blocked = false
     return store.metadata(entry)
   end, true)
+end
+
+---Restore by metadata, ID, name in the current directory, or current workspace.
+function M.restore(target)
+  return restore(target, 'manual_restore')
 end
 
 ---List metadata in most-recently-used order; query uses native fuzzy matching.
@@ -149,7 +177,7 @@ function M.delete(target)
     elseif store.normalize(vim.fn.getcwd()) == entry.cwd and entry.name == '' then
       state.stopped = true
     end
-    hooks('post_delete', entry)
+    hooks('post_delete', entry, { reason = 'manual_delete' })
     return store.metadata(entry)
   end)
 end
@@ -238,7 +266,7 @@ function M.setup(opts)
     end
     local id = store.id(target, '')
     if vim.fn.filereadable(store.path(id)) == 1 then
-      local _, err, level = M.restore({ id = id })
+      local _, err, level = restore({ id = id }, 'auto_restore')
       if err then
         notify.send(err, level)
       end
@@ -260,7 +288,7 @@ function M.setup(opts)
         return
       end
 
-      local _, err = M.save()
+      local _, err = save(nil, 'exit_save')
       if err then
         notify.send(err)
       end

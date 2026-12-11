@@ -161,9 +161,12 @@ Defaults passed to `require('workspace_tools').setup()`: >lua
       -- See :help workspace-tools-search for the custom picker contract;
       -- see :help workspace-tools-integrations for choices and fallbacks.
       picker = 'auto',
-      -- Each event accepts a list of function(entry) callbacks; {} = none.
-      -- entry is a metadata copy. Pre-hooks may abort with false/error;
-      -- post-hook failures are reported after the action has committed.
+      -- Each event accepts a list of function(entry, ctx) callbacks; {} = none.
+      -- entry is a metadata copy. ctx.reason is one of 'manual_save',
+      -- 'exit_save', 'manual_restore', 'auto_restore' or 'manual_delete'.
+      -- Pre-hooks may abort with false/error; post-hook failures are reported
+      -- after the action has committed. Use a session provider, not a
+      -- pre-hook, for temporary UI suppression that must be undone.
       hooks = {
         pre_save = {},     -- Before capturing and writing the session.
         post_save = {},    -- After the workspace has been saved.
