@@ -14,6 +14,11 @@ local M = {}
 ---@field updated_at number Fractional Unix timestamp of the last save.
 ---@field accessed_at number Fractional Unix timestamp of the last save or restore.
 
+---The on-disk form of an entry, with its session script Base64-encoded.
+---@class workspace_tools.StoredEntry: workspace_tools.Entry
+---@field session string Base64-encoded native session script.
+---@field session_encoding 'base64' Encoding marker for `session`.
+
 ---An entry without its session script, with fields derived for display.
 ---@class workspace_tools.Metadata
 ---@field version integer Bundle format version; currently `1`.
@@ -60,6 +65,8 @@ end
 
 ---Create the bundle directory when it is missing.
 function M.prepare()
+  -- Vim expects a numeric `prot`, but the generated annotation types it as a string.
+  ---@diagnostic disable-next-line: param-type-mismatch
   assert(vim.fn.mkdir(M.directory(), 'p', 448) == 1 or vim.fn.isdirectory(M.directory()) == 1, 'cannot create store')
 end
 
@@ -83,6 +90,7 @@ end
 ---@param entry workspace_tools.Entry
 function M.write(entry)
   local bundle = vim.deepcopy(entry)
+  ---@cast bundle workspace_tools.StoredEntry
   -- mksession's bytewise quoting of UTF-8 option values is not itself valid UTF-8.
   bundle.session = vim.base64.encode(entry.session)
   bundle.session_encoding = 'base64'
@@ -129,14 +137,23 @@ function M.read(id)
   return entry
 end
 
----Copy an entry without its session script and add derived display fields.
+---Build metadata from an entry, omitting its session script and adding derived display fields.
 ---@param entry workspace_tools.Entry
 ---@return workspace_tools.Metadata metadata
 function M.metadata(entry)
-  local result = vim.deepcopy(entry)
-  result.session = nil
-  result.missing = vim.fn.isdirectory(entry.cwd) == 0
-  result.search = (entry.name == '' and '' or entry.name .. ' ') .. entry.cwd
+  ---@type workspace_tools.Metadata
+  local result = {
+    version = entry.version,
+    id = entry.id,
+    cwd = entry.cwd,
+    name = entry.name,
+    files = vim.deepcopy(entry.files),
+    created_at = entry.created_at,
+    updated_at = entry.updated_at,
+    accessed_at = entry.accessed_at,
+    missing = vim.fn.isdirectory(entry.cwd) == 0,
+    search = (entry.name == '' and '' or entry.name .. ' ') .. entry.cwd,
+  }
   return result
 end
 
