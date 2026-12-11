@@ -137,25 +137,44 @@ OPTIONS                                              *workspace-tools-options*
 
 Defaults passed to `require('workspace_tools').setup()`: >lua
     require('workspace_tools').setup({
+      -- Non-empty path string: directory for saved workspace bundles.
       directory = vim.fn.stdpath('state') .. '/workspace-tools',
+      -- true: save on VimLeavePre; false: manual saves only.
       auto_save = true,
+      -- true: restore the current cwd's default workspace once at startup.
+      -- false: restore only on request.
       auto_restore = false,
+      -- List of exact directory paths; skip automatic save/restore there.
+      -- {} disables suppression. Manual operations are unaffected.
       suppressed_dirs = { '~/', '~/Projects', '~/Downloads', '/' },
+      -- List of filetype names: close these buffers before saving.
+      -- {} closes none. Modified matching buffers cause the save to fail.
       close_filetypes_on_save = {
         'checkhealth', 'tasktools', 'tasktoolsoutput',
       },
+      -- Comma-separated native flags; see :help 'sessionoptions'.
+      -- Defaults retain buffers, cwd, folds, tabs, window sizes/position,
+      -- and buffer/window options. Add or remove flags to change scope.
       sessionoptions =
         'buffers,curdir,folds,tabpages,winsize,winpos,localoptions',
+      -- 'auto', 'builtin', 'selection', or function(items, opts, callback).
+      -- See :help workspace-tools-search for the custom picker contract;
+      -- see :help workspace-tools-integrations for choices and fallbacks.
       picker = 'auto',
+      -- Each event accepts a list of function(entry) callbacks; {} = none.
+      -- entry is a metadata copy. Pre-hooks may abort with false/error;
+      -- post-hook failures are reported after the action has committed.
       hooks = {
-        pre_save = {}, post_save = {},
-        pre_restore = {}, post_restore = {}, post_delete = {},
+        pre_save = {},     -- Before capturing and writing the session.
+        post_save = {},    -- After the workspace has been saved.
+        pre_restore = {},  -- Before restoring the session.
+        post_restore = {}, -- After restoring and updating metadata.
+        post_delete = {},  -- After deleting the saved workspace.
       },
     })
 <
-`auto_save` saves on |VimLeavePre|. `auto_restore` enables startup restoration
-for the current directory. `picker` accepts 'auto', 'builtin', 'selection' or
-a `vim.ui.select`-compatible function. See |workspace-tools-search|.
+See |'sessionoptions'| for native flag meanings, |workspace-tools-search| for
+custom pickers and |workspace-tools-integrations| for optional integrations.
 
 Pass `{}` to clear list options. Suppression matches exact canonical
 directories and affects automatic operations only. No project-root discovery
