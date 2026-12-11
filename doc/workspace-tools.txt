@@ -180,8 +180,15 @@ always run, in reverse order, even when the operation fails. An error from a
 before callback aborts the operation after already-prepared providers are torn
 down. After-callback errors are reported without hiding the primary failure.
 `owns_buffer` marks plugin-owned buffers so they are exempt from the modified
-buffer guard and old-buffer cleanup. When workspace-tools is loaded lazily,
-integrations can wait for `User WorkspaceToolsReady` before registering.
+buffer guard and old-buffer cleanup. `ctx.sidecar(name)` returns a private
+workspace-scoped path for plugin state, such as task definitions. When
+workspace-tools is loaded lazily, integrations can wait for
+`User WorkspaceToolsReady` before registering.
+
+Successful operations emit `User WorkspaceToolsSaved`,
+`User WorkspaceToolsRestored` and `User WorkspaceToolsDeleted` with
+`data.entry` metadata, `data.reason` and `data.sidecar(name)`. These events let
+plugins refresh or remove project-scoped state without registering a provider.
 
 Prefer a provider over `close_filetypes_on_save` for temporary UI. The filetype
 list remains as a legacy fallback that closes matching buffers and does not

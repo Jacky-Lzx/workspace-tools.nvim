@@ -73,6 +73,17 @@ end
 ---Create the bundle directory and return a unique private temporary path.
 ---@param suffix string Suffix including its leading dot, such as `'.vim'`.
 ---@return string path
+---Private sidecar path for plugin state associated with a workspace.
+---@param id string 64-character lowercase SHA-256 hex digest.
+---@param name string Safe file name segment, such as `'tasks'`.
+---@return string path
+function M.sidecar(id, name)
+  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+  assert(type(name) == 'string' and name:match('^[%w_.-]+$'), 'invalid sidecar name')
+  M.prepare()
+  return M.directory() .. '/' .. id .. '.' .. name .. '.json'
+end
+
 function M.temporary(suffix)
   M.prepare()
   return M.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-' .. tostring(vim.uv.hrtime()) .. suffix

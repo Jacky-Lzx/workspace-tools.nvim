@@ -119,6 +119,28 @@ local function automatic_allowed(target_cwd, ignore_busy)
   return true
 end
 
+---@param ctx workspace_tools.SessionContext
+---@param entry table
+local function attach(ctx, entry)
+  ctx.entry = store.metadata(entry)
+  ctx.sidecar = function(name)
+    return store.sidecar(entry.id, name)
+  end
+end
+
+local function announce(event, entry, reason)
+  pcall(vim.api.nvim_exec_autocmds, 'User', {
+    pattern = 'WorkspaceTools' .. event,
+    data = {
+      entry = store.metadata(entry),
+      reason = reason,
+      sidecar = function(name)
+        return store.sidecar(entry.id, name)
+      end,
+    },
+  })
+end
+
 ---@param opts? {name?:string}
 ---@param reason workspace_tools.OperationReason
 ---@return table? workspace, string? error, integer? level
@@ -135,13 +157,14 @@ local function save(opts, reason)
       local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
       entry.updated_at, entry.accessed_at = timestamp, timestamp
       entry.files = session.files()
-      ctx.entry = store.metadata(entry)
+      attach(ctx, entry)
       hooks('pre_save', entry, ctx)
       entry.session = session.capture(ctx)
       entry.files = session.files()
-      ctx.entry = store.metadata(entry)
+      attach(ctx, entry)
       store.write(entry)
       state.active, state.blocked, state.explicit = store.metadata(entry), false, true
+      announce('Saved', entry, reason)
       hooks('post_save', entry, ctx)
       return store.metadata(entry)
     end)
@@ -162,13 +185,15 @@ local function restore(target, reason)
     local entry = resolve(target)
     assert(vim.fn.isdirectory(entry.cwd) == 1, 'workspace directory no longer exists: ' .. entry.cwd)
     session.check_modified()
-    local ctx = { entry = store.metadata(entry), reason = reason }
+    local ctx = { reason = reason }
+    attach(ctx, entry)
     hooks('pre_restore', entry, ctx)
     session.restore(entry, ctx)
     entry.accessed_at = now()
     store.write(entry)
     state.active, state.explicit = store.metadata(entry), true
-    ctx.entry = store.metadata(entry)
+    attach(ctx, entry)
+    announce('Restored', entry, reason)
     hooks('post_restore', entry, ctx)
     state.blocked = false
     return store.metadata(entry)
@@ -218,6 +243,7 @@ function M.delete(target)
     elseif store.normalize(vim.fn.getcwd()) == entry.cwd and entry.name == '' then
       state.stopped = true
     end
+    announce('Deleted', entry, 'manual_delete')
     hooks('post_delete', entry, { reason = 'manual_delete' })
     return store.metadata(entry)
   end)
@@ -302,7 +328,7 @@ function M.setup(opts)
       end
     end,
   })
-  vim.api.nvim_exec_autocmds('User', { pattern = 'WorkspaceToolsReady' })
+  pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'WorkspaceToolsReady' })
   return M
 end
 

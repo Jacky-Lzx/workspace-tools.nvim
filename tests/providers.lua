@@ -35,6 +35,7 @@ local function provider(name, priority)
     before_capture = function(ctx)
       record(name .. ':before_capture')
       assert(ctx.entry and ctx.entry.cwd == project)
+      assert(ctx.sidecar and ctx.sidecar('probe'):match('%.probe%.json$'))
       return name
     end,
     after_capture = function(_, state)
@@ -53,9 +54,22 @@ local function provider(name, priority)
   }
 end
 
+local sidecar_path
+local sidecar_probe = workspace.register_session_provider({
+  name = 'sidecar-probe',
+  before_capture = function(ctx)
+    sidecar_path = ctx.sidecar('probe')
+    local file = assert(io.open(sidecar_path, 'w'))
+    file:write('sidecar')
+    file:close()
+  end,
+})
 local first = workspace.register_session_provider(provider('first'))
 local second = workspace.register_session_provider(provider('second'))
 local saved = assert(workspace.save())
+assert(sidecar_path and vim.fn.filereadable(sidecar_path) == 1, 'provider sidecar was not writable')
+sidecar_probe:remove()
+vim.fn.delete(sidecar_path)
 same(events, {
   'first:before_save',
   'second:before_save',
@@ -226,6 +240,31 @@ duplicate:remove()
 ---@diagnostic disable-next-line: assign-type-mismatch
 ok = pcall(workspace.register_session_provider, { name = 'invalid', before_capture = true })
 assert(not ok, 'non-function callbacks must be rejected')
+
+-- Successful operations emit User events with entry metadata and reason.
+local event_dir = temp .. '/events'
+vim.fn.mkdir(event_dir, 'p')
+vim.fn.writefile({ 'event' }, event_dir .. '/event.txt')
+vim.api.nvim_set_current_dir(event_dir)
+vim.cmd.edit(vim.fn.fnameescape(event_dir .. '/event.txt'))
+local seen, handles = {}, {}
+for _, name in ipairs({ 'Saved', 'Restored', 'Deleted' }) do
+  handles[#handles + 1] = vim.api.nvim_create_autocmd('User', {
+    pattern = 'WorkspaceTools' .. name,
+    callback = function(ev)
+      seen[name] = ev.data
+    end,
+  })
+end
+local event_entry = assert(workspace.save({ name = 'events' }))
+assert(seen.Saved and seen.Saved.entry.id == event_entry.id and seen.Saved.reason == 'manual_save')
+assert(workspace.restore(event_entry))
+assert(seen.Restored and seen.Restored.entry.id == event_entry.id and seen.Restored.reason == 'manual_restore')
+assert(workspace.delete(event_entry))
+assert(seen.Deleted and seen.Deleted.entry.id == event_entry.id and seen.Deleted.reason == 'manual_delete')
+for _, handle in ipairs(handles) do
+  vim.api.nvim_del_autocmd(handle)
+end
 
 -- Setup emits a ready event so lazily loaded integrations can register.
 local ready = 0

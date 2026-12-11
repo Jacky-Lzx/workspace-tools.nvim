@@ -5,6 +5,7 @@ local M = {}
 ---@field reason workspace_tools.OperationReason
 ---@field error? string Primary failure, available to after callbacks.
 ---@field cancelled? boolean Set by a before_save callback to skip the operation.
+---@field sidecar? fun(name: string): string Private path for workspace-scoped plugin state.
 
 ---@class workspace_tools.SessionProvider
 ---@field name string Unique provider name.
