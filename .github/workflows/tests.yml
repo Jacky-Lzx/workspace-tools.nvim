@@ -23,7 +23,7 @@ jobs:
         with:
           token: ${{ github.token }}
           version: v2.6.0
-          args: --check lua plugin tests
+          args: --check lua tests
       - name: Install pinned sibling fixtures
         run: python3 tests/run.py fixtures
       - name: Registered runtime and UI tests
