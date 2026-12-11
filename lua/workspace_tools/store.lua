@@ -86,7 +86,9 @@ function M.write(entry)
   -- mksession's bytewise quoting of UTF-8 option values is not itself valid UTF-8.
   bundle.session = vim.base64.encode(entry.session)
   bundle.session_encoding = 'base64'
+
   M.prepare()
+
   local written, err = file.write_atomic(M.path(entry.id), vim.json.encode(bundle))
   assert(written, err)
 end
@@ -99,6 +101,7 @@ function M.read(id)
   if vim.fn.filereadable(path) == 0 then
     return nil
   end
+
   local entry = vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
   assert(
     type(entry) == 'table'
@@ -115,11 +118,14 @@ function M.read(id)
       and type(entry.accessed_at) == 'number',
     'invalid workspace bundle: ' .. path
   )
+
   for _, path_ in ipairs(entry.files) do
     assert(type(path_) == 'string', 'invalid workspace file list')
   end
+
   entry.session = vim.base64.decode(entry.session)
   entry.session_encoding = nil
+
   return entry
 end
 
@@ -139,9 +145,11 @@ end
 ---@return string[] errors Corrupt bundles that were skipped.
 function M.list()
   local items, errors = {}, {}
+
   if vim.fn.isdirectory(M.directory()) == 0 then
     return items, errors
   end
+
   for name, kind in vim.fs.dir(M.directory()) do
     local id = name:match('^([a-f0-9]+)%.json$')
     if kind == 'file' and id and #id == 64 then
@@ -153,13 +161,16 @@ function M.list()
       end
     end
   end
+
   table.sort(items, function(a, b)
     local at, bt = math.max(a.accessed_at, a.updated_at), math.max(b.accessed_at, b.updated_at)
     if at == bt then
       return a.id < b.id
     end
+
     return at > bt
   end)
+
   return items, errors
 end
 

@@ -13,7 +13,9 @@ function M.files()
       end
     end
   end
+
   table.sort(files)
+
   return files
 end
 
