@@ -21,7 +21,7 @@ function M.check()
   local store = require('workspace_tools.store')
   local _, errors = store.list()
   for _, err in ipairs(errors) do
-    problem('warn', tostring(err), { 'Inspect :WorkspaceInfo and repair the affected workspace record' })
+    problem('warn', tostring(err), { 'Inspect :WorkspaceTools info and repair the affected workspace record' })
   end
   if state.blocked then
     problem(
@@ -43,7 +43,7 @@ function M.check()
   if #issues == 0 then
     vim.health.ok('Workspace records and automatic-save state are valid.')
   end
-  vim.health.info('Details: :WorkspaceInfo')
+  vim.health.info('Details: :WorkspaceTools info')
 end
 
 return M

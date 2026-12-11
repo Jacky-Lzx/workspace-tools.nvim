@@ -61,7 +61,7 @@ local function resolve(target)
       error({
         message = 'No saved workspace '
           .. description
-          .. '. Use `:WorkspaceSave` to create one or `:WorkspaceSearch` to choose another.',
+          .. '. Use `:WorkspaceTools save` to create one or `:WorkspaceTools search` to choose another.',
         level = vim.log.levels.WARN,
       }, 0)
     end
@@ -134,7 +134,7 @@ end
 function M.last()
   local items = M.list({ limit = 1 })
   if not items[1] then
-    return nil, 'No saved workspaces. Use `:WorkspaceSave` to create one.', vim.log.levels.WARN
+    return nil, 'No saved workspaces. Use `:WorkspaceTools save` to create one.', vim.log.levels.WARN
   end
   return M.restore(items[1])
 end

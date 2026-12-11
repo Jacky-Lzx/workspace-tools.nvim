@@ -27,8 +27,8 @@ integrations and fallbacks are described in |workspace-tools-integrations|.
 <
 
 The default options enable exit saving and disable startup restoration. No
-mappings are installed. Save with `:WorkspaceSave Review`, then use
-`:WorkspaceSearch` to choose a saved workspace. Public installation and
+mappings are installed. Save with `:WorkspaceTools save Review`, then use
+`:WorkspaceTools search` to choose a saved workspace. Public installation and
 package-manager examples are in README.md.
 
 ==============================================================================
@@ -56,39 +56,45 @@ buffers. Disposal is safe to repeat. Explicit operations can initialize again.
 ==============================================================================
 COMMANDS                                            *workspace-tools-commands*
 
-                                                            *:WorkspaceSave*
-`:WorkspaceSave [name]`
+*:WorkspaceTools*
+`:WorkspaceTools [menu]`
+    Choose a workspace action. With selection-tools.nvim, the menu supports
+    fuzzy search. Otherwise it uses `vim.ui.select`. Run any subcommand directly
+    to supply arguments.
+
+                                                            *:WorkspaceTools-save*
+`:WorkspaceTools save [name]`
     Save the current directory's workspace, optionally with a name.
 
-                                                         *:WorkspaceRestore*
-`:WorkspaceRestore [name/id]`
+                                                         *:WorkspaceTools-restore*
+`:WorkspaceTools restore [name/id]`
     Restore the active/default workspace or the given target.
 
-                                                          *:WorkspaceSearch*
-`:WorkspaceSearch [query]`
+                                                          *:WorkspaceTools-search*
+`:WorkspaceTools search [query]`
     Fuzzy-search history and restore a choice. See |workspace-tools-search|.
 
-                                                            *:WorkspaceLast*
-`:WorkspaceLast`
+                                                            *:WorkspaceTools-last*
+`:WorkspaceTools last`
     Restore the most recently used workspace.
 
-                                                          *:WorkspaceDelete*
-`:WorkspaceDelete[!] [target]`
+                                                          *:WorkspaceTools-delete*
+`:WorkspaceTools delete[!] [target]`
     Delete the active/default workspace or the given name/ID. Without !,
     request confirmation.
 
-                                                            *:WorkspaceStop*
-`:WorkspaceStop`
+                                                            *:WorkspaceTools-stop*
+`:WorkspaceTools stop`
     Pause automatic workspace saving and startup restoration.
 
-                                                           *:WorkspaceStart*
-`:WorkspaceStart`
+                                                           *:WorkspaceTools-start*
+`:WorkspaceTools start`
     Allow automatic operations again. A startup restore that was skipped while
     stopped is not retried. Restore failures still block automatic operations
     until a manual save or successful restore.
 
-                                                            *:WorkspaceInfo*
-`:WorkspaceInfo`
+                                                            *:WorkspaceTools-info*
+`:WorkspaceTools info`
     Inspect lifecycle state, the storage directory, workspace metadata and
     corrupt-record errors without configuring or starting the plugin.
 
@@ -187,7 +193,7 @@ an error when unavailable. The enhanced picker uses shared component defaults
 and makes displayed dates searchable. See |workspace-tools-search|.
 
 notification-tools.nvim: When it handles `vim.notify`, renders titled Markdown
-notifications and Lua-formatted `:WorkspaceInfo` output. Otherwise the current
+notifications and Lua-formatted `:WorkspaceTools info` output. Otherwise the current
 `vim.notify` handler is used; Neovim's default displays plain text.
 Operation notifications use the title workspace-tools; Info uses
 workspace-tools.nvim.
@@ -232,7 +238,7 @@ hidden regular file buffers absent from the target workspace are removed.
 Saved options such as 'foldexpr' still require their owning config/plugin.
 
 Use `:checkhealth workspace_tools` to inspect corrupt records and blocked
-automatic saving after setup. Use `:WorkspaceInfo` for metadata, including
+automatic saving after setup. Use `:WorkspaceTools info` for metadata, including
 missing project directories.
 
 ==============================================================================
@@ -274,7 +280,7 @@ TROUBLESHOOTING                              *workspace-tools-troubleshooting*
 
 Run `:checkhealth workspace_tools` for corrupt records and blocked automatic
 saving. Before workspace setup, it reports that checks were skipped; it does
-not configure the plugin. Use `:WorkspaceInfo` to inspect lifecycle state,
+not configure the plugin. Use `:WorkspaceTools info` to inspect lifecycle state,
 storage location, metadata (including missing directories) and record errors
 without starting automatic operations.
 

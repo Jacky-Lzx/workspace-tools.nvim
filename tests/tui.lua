@@ -147,7 +147,7 @@ timer:start(
         assert(store.normalize(vim.fn.getcwd()) == b)
         no_leaks()
         -- The Ex command also opens a prefiltered search and Esc cleans it up.
-        vim.cmd('WorkspaceSearch alpha')
+        vim.cmd('WorkspaceTools search alpha')
         phase = 'command'
         mark('command_cancel')
       elseif phase == 'command' and vim.api.nvim_get_mode().mode == 'n' then

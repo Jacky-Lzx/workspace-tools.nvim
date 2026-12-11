@@ -172,7 +172,7 @@ function M.open(opts)
     )
   end
   if #items == 0 then
-    notify.send('No saved workspaces. Use `:WorkspaceSave` to create one.', vim.log.levels.INFO)
+    notify.send('No saved workspaces. Use `:WorkspaceTools save` to create one.', vim.log.levels.INFO)
     return
   end
   local picker = opts.picker or require('workspace_tools.config').options.picker

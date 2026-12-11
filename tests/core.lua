@@ -1,7 +1,6 @@
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
 vim.cmd('runtime plugin/workspace-tools.lua')
-vim.cmd('runtime plugin/workspace_tools-info.lua')
 local workspace = require('workspace_tools')
 local store = require('workspace_tools.store')
 local temp = store.normalize(assert(vim.env.WORKSPACE_TEST_DIR))
@@ -55,11 +54,11 @@ end
 
 -- Missing records are actionable warnings without Lua source paths or line numbers.
 for _, command in ipairs({
-  'WorkspaceRestore',
-  'WorkspaceRestore missing name',
-  'WorkspaceDelete',
-  'WorkspaceDelete! missing name',
-  'WorkspaceLast',
+  'WorkspaceTools restore',
+  'WorkspaceTools restore missing name',
+  'WorkspaceTools delete',
+  'WorkspaceTools delete! missing name',
+  'WorkspaceTools last',
 }) do
   local result = notification(command)
   assert(result.level == vim.log.levels.WARN, command .. ' should warn')
@@ -70,15 +69,18 @@ for _, command in ipairs({
   assert(body:find('No saved workspace', 1, true))
   assert(body:find(':Workspace', 1, true), 'missing action hint')
   assert(not body:find('.lua:', 1, true), 'Lua source location leaked')
-  if command ~= 'WorkspaceLast' then
+  if command ~= 'WorkspaceTools last' then
     assert(body:find(require('workspace_tools.notify').code(a), 1, true), 'missing highlighted directory')
   end
   if command:find('missing name', 1, true) then
     assert(body:find('missing name', 1, true), 'missing workspace name')
   end
 end
-assert(notification('WorkspaceRestore').opts.body:find('`:WorkspaceSave`', 1, true), 'command should use Markdown code')
-local info = notification('WorkspaceInfo')
+assert(
+  notification('WorkspaceTools restore').opts.body:find('`:WorkspaceTools save`', 1, true),
+  'command should use Markdown code'
+)
+local info = notification('WorkspaceTools info')
 assert(info.level == vim.log.levels.INFO)
 assert(info.opts.title == 'workspace-tools.nvim' and info.opts.source == 'workspace-tools.nvim')
 assert(info.opts.filetype == 'lua' and info.opts.body:find('state = {', 1, true))
@@ -208,7 +210,7 @@ local broken = {
   session = 'this is invalid vimscript\n',
 }
 store.write(broken)
-assert(notification('WorkspaceRestore broken').level == vim.log.levels.ERROR, 'invalid sessions must still error')
+assert(notification('WorkspaceTools restore broken').level == vim.log.levels.ERROR, 'invalid sessions must still error')
 entry, err = workspace.restore(broken.id)
 assert(not entry and err and workspace.status().blocked)
 assert(vim.g.SessionLoad == nil)
@@ -235,15 +237,32 @@ entry, err = workspace.restore(missing.id)
 assert(not entry and err:find('no longer exists', 1, true))
 assert(workspace.list({ query = 'gone' })[1].missing)
 
--- Commands use whole names with spaces; explicit deletion cannot recreate on exit.
-vim.cmd('WorkspaceSave command name')
-assert(store.read(store.id(store.normalize(a), 'command name')))
-vim.cmd('WorkspaceDelete! command name')
-assert(not store.read(store.id(store.normalize(a), 'command name')))
+-- Commands keep multiword names intact and complete them as a single argument.
+vim.cmd('WorkspaceTools save command  name')
+local command_id = store.id(store.normalize(a), 'command  name')
+assert(store.read(command_id))
+local completed = vim.fn.getcompletion('WorkspaceTools restore comm', 'cmdline')
+assert(vim.deep_equal(completed, { [[command\ \ name]] }), vim.inspect(completed))
+vim.cmd('WorkspaceTools restore ' .. completed[1])
+assert(workspace.status().active.id == command_id)
+
+local select, confirm = vim.ui.select
+vim.ui.select = function(items, opts, on_choice)
+  assert(vim.deep_equal(items, { 'Cancel', 'Delete' }))
+  assert(opts.prompt == 'Delete workspace command  name?')
+  confirm = on_choice
+end
+vim.cmd('WorkspaceTools delete command  name')
+assert(confirm and store.read(command_id), 'delete must wait for confirmation')
+confirm('Cancel')
+assert(store.read(command_id))
+vim.ui.select = select
+vim.cmd('WorkspaceTools delete! command  name')
+assert(not store.read(command_id))
 assert(workspace.status().stopped)
-vim.cmd('WorkspaceStart')
+vim.cmd('WorkspaceTools start')
 assert(not workspace.status().stopped)
-vim.cmd('WorkspaceStop')
+vim.cmd('WorkspaceTools stop')
 assert(workspace.status().stopped)
 must(workspace.delete(named.id))
 assert(not store.read(named.id))

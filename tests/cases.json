@@ -39,7 +39,7 @@
       "timeout": 120
     },
     {
-      "name": "command_ownership",
+      "name": "commands",
       "suite": "unit",
       "command": [
         "{nvim}",
@@ -50,10 +50,10 @@
         "NONE",
         "--noplugin",
         "-l",
-        "tests/command_ownership.lua"
+        "tests/commands.lua"
       ],
       "files": [
-        "tests/command_ownership.lua"
+        "tests/commands.lua"
       ],
       "timeout": 90
     },

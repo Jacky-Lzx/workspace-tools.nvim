@@ -41,10 +41,12 @@ Default setup saves on exit and leaves startup restoration disabled. Set
 `auto_restore = true` to enable it. Native sessions do not store unsaved text;
 save or discard modified buffers before restoring.
 
+Open the command menu with `:WorkspaceTools`, or run a subcommand directly.
+
 ```vim
-:WorkspaceSave Review
-:WorkspaceSearch
-:WorkspaceInfo
+:WorkspaceTools save Review
+:WorkspaceTools search
+:WorkspaceTools info
 ```
 
 ## Documentation
