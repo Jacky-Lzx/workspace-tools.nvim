@@ -130,7 +130,8 @@ level is returned. Commands and picker restoration use the returned level.
 do not hide valid history. Metadata includes `id`, `name`, `cwd`, `files`,
 `created_at`, `updated_at`, `accessed_at`, `missing` and `search`. Timestamps
 are fractional seconds. `status()` returns a copy of lifecycle state,
-including `active`, `stopped` and `blocked`.
+including `active`, `stopped` and `blocked`. Plugins that own special windows
+can call `register_session_provider()`; see |workspace-tools-providers|.
 
 ==============================================================================
 SESSION PROVIDERS                                *workspace-tools-providers*
@@ -171,7 +172,8 @@ restore it afterwards, and receive matching callbacks around session restore.
     handle:remove()
 <
 `before_capture` and `before_restore` receive a context with `reason`, `entry`
-and, for after callbacks, `error`. `before_save` runs before the workspace cwd
+and, for after callbacks, `error`. A `before_save` callback may set
+`ctx.cancelled = true` to skip the operation without reporting an error. `before_save` runs before the workspace cwd
 is resolved; `before_capture` runs after the target metadata is known and before
 :mksession. `before_restore` runs before the session is sourced. After callbacks
 always run, in reverse order, even when the operation fails. An error from a
@@ -199,8 +201,9 @@ Defaults passed to `require('workspace_tools').setup()`: >lua
       -- List of exact directory paths; skip automatic save/restore there.
       -- {} disables suppression. Manual operations are unaffected.
       suppressed_dirs = { '~/', '~/Projects', '~/Downloads', '/' },
-      -- List of filetype names: close these buffers before saving.
+      -- Legacy fallback: close these filetype buffers before saving.
       -- {} closes none. Modified matching buffers cause the save to fail.
+      -- Prefer |workspace-tools-providers| for UI that must be reopened.
       close_filetypes_on_save = {
         'checkhealth', 'tasktools', 'tasktoolsoutput',
       },

@@ -4,16 +4,17 @@ local M = {}
 ---@field entry? workspace_tools.Metadata Entry metadata when the save or restore target is known.
 ---@field reason workspace_tools.OperationReason
 ---@field error? string Primary failure, available to after callbacks.
+---@field cancelled? boolean Set by a before_save callback to skip the operation.
 
 ---@class workspace_tools.SessionProvider
 ---@field name string Unique provider name.
 ---@field priority? number Lower values run earlier; after callbacks run in reverse order.
----@field before_save? fun(ctx: workspace_tools.SessionContext): table?
----@field after_save? fun(ctx: workspace_tools.SessionContext, state: table?)
----@field before_capture? fun(ctx: workspace_tools.SessionContext): table?
----@field after_capture? fun(ctx: workspace_tools.SessionContext, state: table?)
----@field before_restore? fun(ctx: workspace_tools.SessionContext): table?
----@field after_restore? fun(ctx: workspace_tools.SessionContext, state: table?)
+---@field before_save? fun(ctx: workspace_tools.SessionContext): any
+---@field after_save? fun(ctx: workspace_tools.SessionContext, state: any)
+---@field before_capture? fun(ctx: workspace_tools.SessionContext): any
+---@field after_capture? fun(ctx: workspace_tools.SessionContext, state: any)
+---@field before_restore? fun(ctx: workspace_tools.SessionContext): any
+---@field after_restore? fun(ctx: workspace_tools.SessionContext, state: any)
 ---@field owns_buffer? fun(buf: integer): boolean
 
 local registered = {}
@@ -36,11 +37,18 @@ local function ordered()
   return list
 end
 
-local function combined(primary, teardown)
-  if primary and teardown then
-    return tostring(primary) .. '\n' .. tostring(teardown)
+local function error_text(err)
+  if type(err) == 'table' and type(err.message) == 'string' then
+    return err.message
   end
-  return primary or teardown
+  return tostring(err)
+end
+
+local function combined(primary, teardown)
+  if teardown then
+    return error_text(primary) .. '\n' .. tostring(teardown)
+  end
+  return primary
 end
 
 ---@param provider workspace_tools.SessionProvider
@@ -88,11 +96,22 @@ function M.run(phase, ctx, action)
       if callback then
         ready[#ready + 1] = { provider = item.provider, state = callback(ctx) }
       end
+      if ctx.cancelled then
+        break
+      end
+    end
+    if ctx.cancelled then
+      assert(phase == 'save', 'only before_save may cancel an operation')
+      return nil
     end
     return action()
   end)
 
-  ctx.error = ok and nil or tostring(result)
+  if ok then
+    ctx.error = nil
+  else
+    ctx.error = error_text(result)
+  end
   local teardown_errors = {}
   for index = #ready, 1, -1 do
     local item = ready[index]

@@ -214,8 +214,14 @@ function M.search(opts)
   return require('workspace_tools.picker').open(opts or {})
 end
 
-local function automatic_allowed(target_cwd)
-  if state.busy or state.blocked or state.stopped or #vim.api.nvim_list_uis() == 0 or state.stdin then
+local function automatic_allowed(target_cwd, ignore_busy)
+  if
+    (not ignore_busy and state.busy)
+    or state.blocked
+    or state.stopped
+    or #vim.api.nvim_list_uis() == 0
+    or state.stdin
+  then
     return false
   end
   if not state.explicit and #state.argv > 0 then
@@ -232,16 +238,25 @@ local function automatic_allowed(target_cwd)
   return true
 end
 
-local function prepare_automatic_save()
-  local git = package.loaded.git_tools
-  if type(git) ~= 'table' or type(git.close_compares) ~= 'function' then
-    return true
-  end
+session_providers.register({
+  name = 'workspace-tools.git-tools',
+  priority = -1000,
+  before_save = function(ctx)
+    if ctx.reason ~= 'exit_save' then
+      return
+    end
+    local git = package.loaded.git_tools
+    if type(git) ~= 'table' or type(git.close_compares) ~= 'function' then
+      return
+    end
 
-  local ok, closed = pcall(git.close_compares)
-  -- Closing Compare can return to an editing tab with a different cwd.
-  return ok and closed == true and automatic_allowed()
-end
+    local ok, closed = pcall(git.close_compares)
+    -- Closing Compare can return to an editing tab with a different cwd.
+    if not ok or closed ~= true or not automatic_allowed(nil, true) then
+      ctx.cancelled = true
+    end
+  end,
+})
 
 function M.setup(opts)
   config:configure(opts, function()
@@ -294,10 +309,6 @@ function M.setup(opts)
     group = group,
     callback = function()
       if not config:get('auto_save') or not automatic_allowed() or #session.files() == 0 then
-        return
-      end
-
-      if not prepare_automatic_save() then
         return
       end
 

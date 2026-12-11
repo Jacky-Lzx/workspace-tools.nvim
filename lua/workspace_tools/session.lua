@@ -1,6 +1,21 @@
 local M = {}
 local providers = require('workspace_tools.session_providers')
 
+providers.register({
+  name = 'workspace-tools.close-filetypes',
+  priority = 1000,
+  before_capture = function()
+    local excluded = require('workspace_tools.config'):get('close_filetypes_on_save')
+    -- Legacy fallback: close disposable UI buffers before capture.
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      if vim.tbl_contains(excluded, vim.bo[buf].filetype) then
+        assert(not vim.bo[buf].modified, 'excluded buffer contains unsaved changes')
+        vim.api.nvim_buf_delete(buf, { force = false })
+      end
+    end
+  end,
+})
+
 function M.files()
   local files, seen = {}, {}
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
@@ -22,19 +37,8 @@ end
 
 function M.check_modified()
   for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.bo[buf].modified then
+    if vim.bo[buf].modified and not providers.owns_buffer(buf) then
       error('save or discard modified buffers before restoring: ' .. vim.api.nvim_buf_get_name(buf))
-    end
-  end
-end
-
-local function close_transient()
-  local excluded = require('workspace_tools.config'):get('close_filetypes_on_save')
-  -- Match the existing configuration: close disposable UI buffers before saving.
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.tbl_contains(excluded, vim.bo[buf].filetype) then
-      assert(not vim.bo[buf].modified, 'excluded buffer contains unsaved changes')
-      vim.api.nvim_buf_delete(buf, { force = false })
     end
   end
 end
@@ -47,7 +51,6 @@ function M.capture(ctx)
     local temp = store.temporary('.vim')
     local sessionoptions, current_session = vim.o.sessionoptions, vim.v.this_session
     local ok, result = pcall(function()
-      close_transient()
       vim.o.sessionoptions = require('workspace_tools.config'):get('sessionoptions')
       -- mksession otherwise creates its output with the process umask.
       store.write_file(temp, '')
@@ -105,7 +108,7 @@ function M.restore(entry, ctx)
     for _, buf in ipairs(previous) do
       if vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].modified then
         local path = store.normalize(vim.api.nvim_buf_get_name(buf))
-        if not keep[path] and #vim.fn.win_findbuf(buf) == 0 then
+        if not keep[path] and #vim.fn.win_findbuf(buf) == 0 and not providers.owns_buffer(buf) then
           vim.api.nvim_buf_delete(buf, { force = false })
         end
       end

@@ -105,6 +105,47 @@ same(events, { 'early:before', 'late:before', 'late:after', 'early:after' }, 'pr
 late:remove()
 early:remove()
 
+-- Provider-owned buffers bypass both the modified guard and old-buffer cleanup.
+vim.fn.writefile({ 'owned' }, project .. '/owned.txt')
+vim.cmd.edit(vim.fn.fnameescape(project .. '/owned.txt'))
+local owned = vim.api.nvim_get_current_buf()
+vim.bo[owned].buflisted = false
+vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
+vim.api.nvim_buf_set_lines(owned, 0, -1, false, { 'unsaved plugin state' })
+assert(vim.bo[owned].modified)
+local owner = workspace.register_session_provider({
+  name = 'owner',
+  owns_buffer = function(buf)
+    return buf == owned
+  end,
+})
+assert(workspace.restore(saved))
+assert(vim.api.nvim_buf_is_valid(owned), 'owned buffer must survive old-buffer cleanup')
+assert(vim.api.nvim_buf_get_lines(owned, 0, -1, false)[1] == 'unsaved plugin state')
+vim.api.nvim_buf_delete(owned, { force = true })
+owner:remove()
+
+-- before_save may cancel the operation without writing a bundle.
+events = {}
+local cancelling = workspace.register_session_provider({
+  name = 'cancelling',
+  before_save = function(ctx)
+    ctx.cancelled = true
+    record('cancelling:before_save')
+    return 'cancelled'
+  end,
+  after_save = function(ctx, state)
+    record('cancelling:after_save')
+    assert(ctx.cancelled and state == 'cancelled')
+    assert(ctx.error == nil)
+  end,
+})
+local cancelled, cancel_err = workspace.save({ name = 'cancelled' })
+assert(not cancelled and not cancel_err, 'provider cancellation must skip without an error')
+assert(not store.read(store.id(project, 'cancelled')), 'cancelled save must not write a bundle')
+same(events, { 'cancelling:before_save', 'cancelling:after_save' }, 'cancelled save teardown')
+cancelling:remove()
+
 -- A failed before callback still tears down providers that were already prepared.
 events = {}
 local probe = workspace.register_session_provider({
@@ -182,6 +223,7 @@ local duplicate = workspace.register_session_provider({ name = 'duplicate' })
 local ok = pcall(workspace.register_session_provider, { name = 'duplicate' })
 assert(not ok, 'duplicate provider names must be rejected')
 duplicate:remove()
+---@diagnostic disable-next-line: assign-type-mismatch
 ok = pcall(workspace.register_session_provider, { name = 'invalid', before_capture = true })
 assert(not ok, 'non-function callbacks must be rejected')
 
