@@ -2,39 +2,85 @@ local file = require('base_tools.file')
 local base_path = require('base_tools.path')
 local M = {}
 
+---A saved workspace bundle as handled by this module.
+---@class workspace_tools.Entry
+---@field version integer Bundle format version; currently `1`.
+---@field id string SHA-256 of `cwd` and `name`; also names the bundle file.
+---@field cwd string Absolute working directory of the workspace.
+---@field name string Workspace name; an empty string is the unnamed default.
+---@field session string Native session script, plaintext in memory and Base64 on disk.
+---@field files string[] Absolute paths recorded with the session.
+---@field created_at number Fractional Unix timestamp of creation.
+---@field updated_at number Fractional Unix timestamp of the last save.
+---@field accessed_at number Fractional Unix timestamp of the last save or restore.
+
+---An entry without its session script, with fields derived for display.
+---@class workspace_tools.Metadata
+---@field version integer Bundle format version; currently `1`.
+---@field id string SHA-256 of `cwd` and `name`; also names the bundle file.
+---@field cwd string Absolute working directory of the workspace.
+---@field name string Workspace name; an empty string is the unnamed default.
+---@field files string[] Absolute paths recorded with the session.
+---@field created_at number Fractional Unix timestamp of creation.
+---@field updated_at number Fractional Unix timestamp of the last save.
+---@field accessed_at number Fractional Unix timestamp of the last save or restore.
+---@field missing boolean `true` when `cwd` no longer exists.
+---@field search string Precomputed fuzzy-search text: the name, then `cwd`.
+
+---Resolve a path to absolute form, following symlinks when possible.
+---@param value string Path to normalize; an empty string means the current directory.
+---@return string path
 function M.normalize(value)
   -- fnamemodify(':p') resolved an empty path to the current directory.
   local absolute = base_path.absolute(value == '' and vim.fn.getcwd() or value)
   return vim.uv.fs_realpath(absolute) or absolute
 end
 
+---Directory that holds the workspace bundles.
+---@return string path
 function M.directory()
   return M.normalize(require('workspace_tools.config'):get('directory'))
 end
 
+---Stable identifier for a workspace.
+---@param cwd string Absolute working directory.
+---@param name string Workspace name; an empty string is the unnamed default.
+---@return string id 64-character lowercase SHA-256 hex digest.
 function M.id(cwd, name)
   return vim.fn.sha256(cwd .. '\n' .. name)
 end
 
+---Bundle path for a workspace ID.
+---@param id string 64-character lowercase SHA-256 hex digest.
+---@return string path
 function M.path(id)
   assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
   return M.directory() .. '/' .. id .. '.json'
 end
 
+---Create the bundle directory when it is missing.
 function M.prepare()
   assert(vim.fn.mkdir(M.directory(), 'p', 448) == 1 or vim.fn.isdirectory(M.directory()) == 1, 'cannot create store')
 end
 
+---Create the bundle directory and return a unique private temporary path.
+---@param suffix string Suffix including its leading dot, such as `'.vim'`.
+---@return string path
 function M.temporary(suffix)
   M.prepare()
   return M.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-' .. tostring(vim.uv.hrtime()) .. suffix
 end
 
 -- Exclusive, private temporary files; rename commits a complete bundle in one step.
+---Write a new private file exclusively, failing when the path already exists.
+---@param path string
+---@param data string
 function M.write_file(path, data)
   assert(file.write_exclusive(path, data))
 end
 
+---Persist an entry, encoding its session and replacing the bundle atomically.
+---@param entry workspace_tools.Entry
 function M.write(entry)
   local bundle = vim.deepcopy(entry)
   -- mksession's bytewise quoting of UTF-8 option values is not itself valid UTF-8.
@@ -45,6 +91,9 @@ function M.write(entry)
   assert(written, err)
 end
 
+---Load a bundle and validate its contents.
+---@param id string 64-character lowercase SHA-256 hex digest.
+---@return workspace_tools.Entry? entry `nil` when no bundle exists; invalid bundles raise.
 function M.read(id)
   local path = M.path(id)
   if vim.fn.filereadable(path) == 0 then
@@ -74,6 +123,9 @@ function M.read(id)
   return entry
 end
 
+---Copy an entry without its session script and add derived display fields.
+---@param entry workspace_tools.Entry
+---@return workspace_tools.Metadata metadata
 function M.metadata(entry)
   local result = vim.deepcopy(entry)
   result.session = nil
@@ -82,6 +134,9 @@ function M.metadata(entry)
   return result
 end
 
+---List bundle metadata in most-recently-used order.
+---@return workspace_tools.Metadata[] items
+---@return string[] errors Corrupt bundles that were skipped.
 function M.list()
   local items, errors = {}, {}
   if vim.fn.isdirectory(M.directory()) == 0 then
