@@ -1,4 +1,5 @@
 local M = {}
+local file = require('base_tools.file')
 local providers = require('workspace_tools.session_providers')
 
 providers.register({
@@ -57,11 +58,8 @@ function M.capture(ctx)
       vim.cmd('silent mksession! ' .. vim.fn.fnameescape(temp))
       -- readfile() strips mapping <CR> bytes at line endings and translates NULs.
       -- Keep the native script byte-for-byte, including escaped control characters.
-      local file = assert(io.open(temp, 'rb'))
-      local data, read_err = file:read('*a')
-      local closed, close_err = file:close()
+      local data, read_err = file.read_all(temp)
       assert(data, read_err)
-      assert(closed, close_err)
       return data
     end)
     vim.o.sessionoptions, vim.v.this_session = sessionoptions, current_session

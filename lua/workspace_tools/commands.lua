@@ -1,4 +1,5 @@
-local registry = require('base_tools.user_command').new()
+local user_command = require('base_tools.user_command')
+local registry = user_command.new()
 local context = require('workspace_tools.context')
 local notify = require('workspace_tools.notify')
 local M = {}
@@ -155,7 +156,7 @@ function M.register(resolve_target)
         nargs = action.nargs,
         complete = action.complete,
         run = function(args)
-          local value = args.args:match('^%S+%s+(.+)$')
+          local value = user_command.raw_tail(args)
           if value and action.complete then
             -- Completion escapes whitespace and backslashes in workspace names.
             value = value:gsub('\\([ \t\\])', '%1')
