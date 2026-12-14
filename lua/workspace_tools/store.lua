@@ -95,6 +95,7 @@ function M.write_diagnostic(entry)
   if not ok then
     return nil, tostring(encoded)
   end
+
   return file.write_atomic(M.diagnostic_path(), encoded)
 end
 

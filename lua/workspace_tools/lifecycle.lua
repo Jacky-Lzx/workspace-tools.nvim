@@ -2,6 +2,7 @@ local config = require('workspace_tools.config')
 local notify = require('workspace_tools.notify')
 local session = require('workspace_tools.session')
 local store = require('workspace_tools.store')
+
 local M = {}
 
 local generation = 0
@@ -54,12 +55,14 @@ local function last_window()
   if #vim.api.nvim_list_tabpages() ~= 1 or vim.api.nvim_win_get_config(0).relative ~= '' then
     return false
   end
+
   local ordinary = 0
   for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
     if vim.api.nvim_win_get_config(win).relative == '' then
       ordinary = ordinary + 1
     end
   end
+
   return ordinary == 1
 end
 
@@ -80,6 +83,7 @@ local function exit_save(state, save)
   if not denied and #session.files() == 0 then
     denied = 'no_files'
   end
+
   if denied then
     state.last_skip_reason, state.last_error = denied, nil
     record_exit_diagnostic(denied)
@@ -94,6 +98,7 @@ local function exit_save(state, save)
   state.last_skip_reason = nil
   local entry, err = save(nil, 'exit_save')
   state.last_exit_save_at = now()
+
   if entry then
     state.last_error = nil
   elseif err then
@@ -111,10 +116,12 @@ end
 
 function M.enable(state, save, restore)
   generation = generation + 1
+
   local version = generation
   state.initialized = true
   state.argv = state.argv or vim.tbl_map(store.normalize, vim.fn.argv())
   state.stdin = state.stdin or vim.tbl_contains(vim.v.argv, '-')
+
   local group = vim.api.nvim_create_augroup('WorkspaceTools', { clear = true })
   vim.api.nvim_create_autocmd('StdinReadPre', {
     group = group,
@@ -122,22 +129,27 @@ function M.enable(state, save, restore)
       state.stdin = true
     end,
   })
+
   local function startup()
     if generation ~= version or not state.initialized then
       return
     end
+
     if state.startup_done then
       return
     end
+
     state.startup_done = true
     if not config:get('auto_restore') then
       return
     end
+
     local cwd = store.normalize(vim.fn.getcwd())
     local target = #state.argv == 1 and store.normalize(state.argv[1]) or cwd
     if M.denied(state, target) then
       return
     end
+
     local id = store.id(target, '')
     if vim.fn.filereadable(store.path(id)) == 1 then
       local _, err, level = restore({ id = id }, 'auto_restore')
@@ -146,11 +158,13 @@ function M.enable(state, save, restore)
       end
     end
   end
+
   if vim.v.vim_did_enter == 1 then
     vim.schedule(startup)
   else
     vim.api.nvim_create_autocmd('VimEnter', { group = group, once = true, callback = startup })
   end
+
   vim.api.nvim_create_autocmd('QuitPre', {
     group = group,
     callback = function()
@@ -159,6 +173,7 @@ function M.enable(state, save, restore)
       end
     end,
   })
+
   vim.api.nvim_create_autocmd('VimLeavePre', {
     group = group,
     callback = function()
