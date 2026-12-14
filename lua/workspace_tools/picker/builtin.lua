@@ -1,3 +1,4 @@
+local float = require('base_tools.float')
 local M = {}
 local active
 
@@ -6,12 +7,6 @@ function M.open(items, opts, on_choice)
     active.close()
   end
   local origin = vim.api.nvim_get_current_win()
-  local input = vim.api.nvim_create_buf(false, true)
-  local list = vim.api.nvim_create_buf(false, true)
-  for _, buf in ipairs({ input, list }) do
-    vim.bo[buf].bufhidden = 'wipe'
-    vim.bo[buf].filetype = 'workspace-tools'
-  end
   local function geometry()
     local width = math.max(1, math.min(100, vim.o.columns - 4))
     local height = math.max(1, math.min(14, vim.o.lines - 8))
@@ -21,29 +16,41 @@ function M.open(items, opts, on_choice)
       math.max(0, math.floor((vim.o.columns - width - 2) / 2))
   end
   local width, height, row, col = geometry()
-  local results_win = vim.api.nvim_open_win(list, false, {
-    relative = 'editor',
-    row = row + 3,
-    col = col,
-    width = width,
-    height = height,
-    style = 'minimal',
-    border = 'rounded',
+  local results_float = float.open({
+    buf_options = { filetype = 'workspace-tools' },
+    win_options = { cursorline = true, wrap = false },
+    config = {
+      relative = 'editor',
+      row = row + 3,
+      col = col,
+      width = width,
+      height = height,
+      style = 'minimal',
+      border = 'rounded',
+    },
   })
-  local input_win = vim.api.nvim_open_win(input, true, {
-    relative = 'editor',
-    row = row,
-    col = col,
-    width = width,
-    height = 1,
-    style = 'minimal',
-    border = 'rounded',
-    title = ' Workspaces · type to search ',
-    title_pos = 'center',
+  local ok, input_float = pcall(float.open, {
+    enter = true,
+    buf_options = { filetype = 'workspace-tools' },
+    win_options = { wrap = false },
+    config = {
+      relative = 'editor',
+      row = row,
+      col = col,
+      width = width,
+      height = 1,
+      style = 'minimal',
+      border = 'rounded',
+      title = ' Workspaces · type to search ',
+      title_pos = 'center',
+    },
   })
-  vim.wo[results_win].cursorline = true
-  vim.wo[results_win].wrap = false
-  vim.wo[input_win].wrap = false
+  if not ok then
+    results_float:close()
+    error(input_float, 0)
+  end
+  local input, input_win = input_float.buf, input_float.win
+  local list, results_win = results_float.buf, results_float.win
   local filtered, selected, closed = {}, 1, false
   local group = vim.api.nvim_create_augroup('WorkspaceToolsPicker', { clear = true })
   local handle = { input = input, list = list, input_win = input_win, results_win = results_win }
@@ -54,16 +61,8 @@ function M.open(items, opts, on_choice)
     closed = true
     vim.api.nvim_del_augroup_by_id(group)
     vim.cmd('stopinsert')
-    for _, win in ipairs({ input_win, results_win }) do
-      if vim.api.nvim_win_is_valid(win) then
-        vim.api.nvim_win_close(win, true)
-      end
-    end
-    for _, buf in ipairs({ input, list }) do
-      if vim.api.nvim_buf_is_valid(buf) then
-        vim.api.nvim_buf_delete(buf, { force = true })
-      end
-    end
+    input_float:close()
+    results_float:close()
     if vim.api.nvim_win_is_valid(origin) then
       vim.api.nvim_set_current_win(origin)
     end
@@ -126,8 +125,8 @@ function M.open(items, opts, on_choice)
     group = group,
     callback = function()
       local w, h, r, c = geometry()
-      vim.api.nvim_win_set_config(input_win, { relative = 'editor', row = r, col = c, width = w, height = 1 })
-      vim.api.nvim_win_set_config(results_win, { relative = 'editor', row = r + 3, col = c, width = w, height = h })
+      input_float:update({ relative = 'editor', row = r, col = c, width = w, height = 1 })
+      results_float:update({ relative = 'editor', row = r + 3, col = c, width = w, height = h })
     end,
   })
   vim.api.nvim_create_autocmd('WinClosed', {

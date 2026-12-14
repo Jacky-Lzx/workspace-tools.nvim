@@ -308,6 +308,23 @@ for _, win in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_list_tabpages()
 end
 assert(local_window, 'window local directory not restored')
 
+-- If the input float fails to open, its already-open results float is released.
+local float = require('base_tools.float')
+local open_float, results_window, results_buffer = float.open
+float.open = function(opts)
+  if opts.enter then
+    error('input float failed')
+  end
+  local result = open_float(opts)
+  results_window, results_buffer = result.win, result.buf
+  return result
+end
+local picker_ok, picker_err = pcall(workspace.search, { picker = 'builtin' })
+float.open = open_float
+assert(not picker_ok and picker_err:find('input float failed', 1, true), picker_err)
+assert(results_window and not vim.api.nvim_win_is_valid(results_window), 'results window leaked')
+assert(results_buffer and not vim.api.nvim_buf_is_valid(results_buffer), 'results buffer leaked')
+
 workspace.disable()
 
 print(
