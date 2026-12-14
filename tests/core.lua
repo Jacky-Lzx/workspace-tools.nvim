@@ -354,8 +354,12 @@ assert(workspace.status().active.cwd == destination, 'exit save should use the p
 assert(store.read(store.id(destination, '')))
 vim.api.nvim_set_current_dir(a)
 return_to = suppressed
+-- QuitPre and VimLeavePre coalesce attempts within half a second; this is a
+-- distinct quit attempt, not the same one.
+vim.wait(600)
 vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
 assert(not store.read(store.id(suppressed, '')), 'exit save must respect the selected cwd suppression')
+assert(workspace.status().last_skip_reason == 'suppressed_directory', 'exit skip reason not retained')
 assert(notifications == 0)
 vim.api.nvim_list_uis, notify.send = list_uis, send
 exit_provider:remove()

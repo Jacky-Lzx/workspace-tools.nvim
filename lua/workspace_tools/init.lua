@@ -9,7 +9,18 @@ local session_providers = require('workspace_tools.session_providers')
 local notify = require('workspace_tools.notify')
 local unregister_commands
 local generation = 0
-local state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
+local state = {
+  initialized = false,
+  busy = false,
+  blocked = false,
+  stopped = false,
+  active = nil,
+  explicit = false,
+  last_skip_reason = nil,
+  last_error = nil,
+  last_exit_save_at = nil,
+}
+local exit_save_dedupe = 0.5
 
 ---@alias workspace_tools.OperationReason
 ---| 'manual_save'
@@ -95,28 +106,60 @@ local function resolve(target)
   return found(store.read(store.id(cwd, name)), description)
 end
 
-local function automatic_allowed(target_cwd, ignore_busy)
-  if
-    (not ignore_busy and state.busy)
-    or state.blocked
-    or state.stopped
-    or #vim.api.nvim_list_uis() == 0
-    or state.stdin
-  then
-    return false
+---@param target_cwd? string
+---@param ignore_busy? boolean
+---@return string? reason
+local function automatic_denied(target_cwd, ignore_busy)
+  if not ignore_busy and state.busy then
+    return 'busy'
   end
+  if state.blocked then
+    return 'blocked'
+  end
+  if state.stopped then
+    return 'stopped'
+  end
+  if #vim.api.nvim_list_uis() == 0 then
+    return 'no_ui'
+  end
+  if state.stdin then
+    return 'stdin'
+  end
+
   if not state.explicit and #state.argv > 0 then
     if #state.argv ~= 1 or vim.fn.isdirectory(state.argv[1]) ~= 1 then
-      return false
+      return 'file_arguments'
     end
   end
+
   local cwd = target_cwd or store.normalize(vim.fn.getcwd())
   for _, path in ipairs(config:get('suppressed_dirs')) do
     if cwd == store.normalize(path) then
-      return false
+      return 'suppressed_directory'
     end
   end
-  return true
+
+  return nil
+end
+
+---@param target_cwd? string
+---@param ignore_busy? boolean
+local function automatic_allowed(target_cwd, ignore_busy)
+  return automatic_denied(target_cwd, ignore_busy) == nil
+end
+
+-- The quit still owns the last ordinary window when no other tab can substitute it.
+local function last_window()
+  if #vim.api.nvim_list_tabpages() ~= 1 or vim.api.nvim_win_get_config(0).relative ~= '' then
+    return false
+  end
+  local ordinary = 0
+  for _, win in ipairs(vim.api.nvim_tabpage_list_wins(0)) do
+    if vim.api.nvim_win_get_config(win).relative == '' then
+      ordinary = ordinary + 1
+    end
+  end
+  return ordinary == 1
 end
 
 ---@param ctx workspace_tools.SessionContext
@@ -149,9 +192,13 @@ local function save(opts, reason)
     local ctx = { reason = reason }
     return session_providers.run('save', ctx, function()
       local cwd, name = current(opts and opts.name)
-      if reason == 'exit_save' and not automatic_allowed(cwd, true) then
-        ctx.cancelled = true
-        return nil
+      if reason == 'exit_save' then
+        local denied = automatic_denied(cwd, true)
+        if denied then
+          ctx.cancelled = true
+          state.last_skip_reason = denied
+          return nil
+        end
       end
       local id, timestamp = store.id(cwd, name), now()
       local entry = store.read(id) or { version = 1, id = id, cwd = cwd, name = name, created_at = timestamp }
@@ -164,11 +211,42 @@ local function save(opts, reason)
       attach(ctx, entry)
       store.write(entry)
       state.active, state.blocked, state.explicit = store.metadata(entry), false, true
+      state.last_skip_reason, state.last_error = nil, nil
       announce('Saved', entry, reason)
       hooks('post_save', entry, ctx)
       return store.metadata(entry)
     end)
   end)
+end
+
+-- Exit saves are shared by QuitPre and VimLeavePre. QuitPre runs before the
+-- modified-buffer check, so a blocked :qa still records the current layout.
+local function exit_save()
+  local denied = (not config:get('auto_save') and 'auto_save_disabled') or automatic_denied()
+  if not denied and #session.files() == 0 then
+    denied = 'no_files'
+  end
+  if denied then
+    state.last_skip_reason = denied
+    return
+  end
+
+  local started = now()
+  if state.last_exit_save_at and started - state.last_exit_save_at < exit_save_dedupe then
+    return
+  end
+
+  state.last_skip_reason = nil
+  local entry, err = save(nil, 'exit_save')
+  state.last_exit_save_at = now()
+  if entry then
+    state.last_error = nil
+  elseif err then
+    state.last_error = err
+    notify.send(err)
+  elseif not state.last_skip_reason then
+    state.last_skip_reason = 'cancelled'
+  end
 end
 
 ---Save the effective current directory, or a named workspace within it.
@@ -196,6 +274,9 @@ local function restore(target, reason)
     announce('Restored', entry, reason)
     hooks('post_restore', entry, ctx)
     state.blocked = false
+    if state.last_skip_reason == 'blocked' then
+      state.last_skip_reason = nil
+    end
     return store.metadata(entry)
   end, true)
 end
@@ -255,6 +336,9 @@ end
 
 function M.start()
   state.stopped = false
+  if state.last_skip_reason == 'stopped' then
+    state.last_skip_reason = nil
+  end
 end
 
 function M.status()
@@ -315,19 +399,15 @@ function M.setup(opts)
   else
     vim.api.nvim_create_autocmd('VimEnter', { group = group, once = true, callback = startup })
   end
-  vim.api.nvim_create_autocmd('VimLeavePre', {
+  vim.api.nvim_create_autocmd('QuitPre', {
     group = group,
     callback = function()
-      if not config:get('auto_save') or not automatic_allowed() or #session.files() == 0 then
-        return
-      end
-
-      local _, err = save(nil, 'exit_save')
-      if err then
-        notify.send(err)
+      if last_window() then
+        exit_save()
       end
     end,
   })
+  vim.api.nvim_create_autocmd('VimLeavePre', { group = group, callback = exit_save })
   pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'WorkspaceToolsReady' })
   return M
 end
@@ -352,7 +432,17 @@ function M.dispose()
     unregister_commands()
     unregister_commands = nil
   end
-  state = { initialized = false, busy = false, blocked = false, stopped = false, active = nil, explicit = false }
+  state = {
+    initialized = false,
+    busy = false,
+    blocked = false,
+    stopped = false,
+    active = nil,
+    explicit = false,
+    last_skip_reason = nil,
+    last_error = nil,
+    last_exit_save_at = nil,
+  }
   config:reset()
 end
 

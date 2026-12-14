@@ -30,6 +30,39 @@ function M.check()
       { 'Save manually or successfully restore a workspace to resume' }
     )
   end
+  if state.stopped then
+    problem(
+      'warn',
+      'Automatic saves are paused after a workspace was deleted or stopped.',
+      { 'Run :WorkspaceTools start to resume; existing records are unchanged' }
+    )
+  end
+  if state.last_error then
+    problem('warn', 'The last exit save failed: ' .. state.last_error, {
+      'Inspect :WorkspaceTools info, then retry with :WorkspaceTools save',
+    })
+  end
+  local duplicated_skip = (state.blocked and state.last_skip_reason == 'blocked')
+    or (state.stopped and state.last_skip_reason == 'stopped')
+  if state.last_skip_reason and not duplicated_skip then
+    local reasons = {
+      auto_save_disabled = 'auto_save is disabled',
+      busy = 'another workspace operation was running',
+      blocked = 'automatic saving is blocked after a restore failure',
+      stopped = 'automatic saving is paused after delete or stop',
+      no_ui = 'Neovim has no attached UI',
+      stdin = 'the session was started from stdin',
+      file_arguments = 'Neovim was started with file arguments',
+      suppressed_directory = 'the directory is in suppressed_dirs',
+      no_files = 'no listed ordinary file buffers were open',
+      cancelled = 'a session provider cancelled the save',
+    }
+    problem(
+      'info',
+      'The last automatic save was skipped: ' .. (reasons[state.last_skip_reason] or state.last_skip_reason) .. '.',
+      { 'Open a project file or run :WorkspaceTools save to record a workspace' }
+    )
+  end
 
   table.sort(issues, function(a, b)
     if a.level ~= b.level then

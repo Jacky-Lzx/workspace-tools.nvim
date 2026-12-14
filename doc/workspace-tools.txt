@@ -130,7 +130,8 @@ level is returned. Commands and picker restoration use the returned level.
 do not hide valid history. Metadata includes `id`, `name`, `cwd`, `files`,
 `created_at`, `updated_at`, `accessed_at`, `missing` and `search`. Timestamps
 are fractional seconds. `status()` returns a copy of lifecycle state,
-including `active`, `stopped` and `blocked`. Plugins that own special windows
+including `active`, `stopped`, `blocked`, `last_skip_reason` and `last_error`.
+Plugins that own special windows
 can call `register_session_provider()`; see |workspace-tools-providers|.
 
 ==============================================================================
@@ -201,7 +202,7 @@ Defaults passed to `require('workspace_tools').setup()`: >lua
     require('workspace_tools').setup({
       -- Non-empty path string: directory for saved workspace bundles.
       directory = vim.fn.stdpath('state') .. '/workspace-tools',
-      -- true: save on VimLeavePre; false: manual saves only.
+      -- true: save on QuitPre and VimLeavePre; false: manual saves only.
       auto_save = true,
       -- true: restore the current cwd's default workspace once at startup.
       -- false: restore only on request.
@@ -253,6 +254,12 @@ One directory argument is allowed. Manual save/restore releases the file-arg
 guard. Empty workspaces are not saved automatically. Startup restoration runs
 once, including when setup is loaded after |VimEnter|. A failed restore blocks
 exit saving until manual save or successful restore.
+
+Exit saves run at |QuitPre| for the last ordinary window in the last tab and
+again at |VimLeavePre| as a fallback. The QuitPre pass happens before the
+modified-buffer check, so a blocked `:qa` still records the current layout;
+repeated passes are coalesced. Skipped exit saves and the last exit-save error
+are kept in `status()` as `last_skip_reason` and `last_error`.
 
 Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
 false or raising an error. Post-hooks run after the action has committed;
@@ -324,9 +331,9 @@ buffer changes may remain. Automatic saving is then blocked. On success old
 hidden regular file buffers absent from the target workspace are removed.
 Saved options such as 'foldexpr' still require their owning config/plugin.
 
-Use `:checkhealth workspace_tools` to inspect corrupt records and blocked
-automatic saving after setup. Use `:WorkspaceTools info` for metadata, including
-missing project directories.
+Use `:checkhealth workspace_tools` to inspect corrupt records, blocked or
+stopped automatic saving and the last skipped or failed exit save after setup.
+Use `:WorkspaceTools info` for metadata, including missing project directories.
 
 ==============================================================================
 SESSION GUARANTEES                                *workspace-tools-guarantees*
@@ -367,9 +374,10 @@ another session plugin, see |workspace-tools-integrations|.
 ==============================================================================
 TROUBLESHOOTING                              *workspace-tools-troubleshooting*
 
-Run `:checkhealth workspace_tools` for dependency errors, corrupt records and
-blocked automatic saving. Before setup, it checks dependencies and skips saved
-records. After setup, use `:WorkspaceTools info` to inspect lifecycle state,
+Run `:checkhealth workspace_tools` for dependency errors, corrupt records,
+blocked or stopped automatic saving, and the last skipped or failed exit save.
+Before setup, it checks dependencies and skips saved records. After setup, use
+`:WorkspaceTools info` to inspect lifecycle state,
 storage location, metadata (including missing directories) and record errors.
 
 For missing optional plugins and fallbacks, see |workspace-tools-integrations|.

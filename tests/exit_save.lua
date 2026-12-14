@@ -1,0 +1,170 @@
+local root = vim.fn.getcwd()
+vim.opt.rtp:prepend(root)
+local workspace = require('workspace_tools')
+local store = require('workspace_tools.store')
+local health = require('workspace_tools.health')
+local notify = require('workspace_tools.notify')
+local temp = store.normalize(assert(vim.env.WORKSPACE_TEST_DIR))
+local project = temp .. '/exit-project'
+vim.fn.mkdir(project, 'p')
+vim.fn.writefile({ 'one' }, project .. '/one.txt')
+vim.fn.writefile({ 'two' }, project .. '/two.txt')
+vim.api.nvim_set_current_dir(project)
+
+local notifications = {}
+local send = notify.send
+notify.send = function(message, level)
+  notifications[#notifications + 1] = { message = message, level = level }
+end
+local list_uis = vim.api.nvim_list_uis
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+
+local function status()
+  return workspace.status()
+end
+local function exec(event)
+  vim.api.nvim_exec_autocmds(event, { group = 'WorkspaceTools' })
+end
+-- QuitPre and VimLeavePre coalesce saves within half a second. Tests need a
+-- later quit attempt to exercise a new save.
+local function next_attempt()
+  vim.wait(600)
+end
+
+workspace.setup({ directory = temp .. '/state', auto_save = true, auto_restore = false })
+vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
+local id = store.id(project, '')
+
+-- QuitPre records the layout before :qa checks modified buffers.
+exec('QuitPre')
+local entry = assert(store.read(id))
+assert(vim.deep_equal(entry.files, { project .. '/one.txt' }), vim.inspect(entry.files))
+assert(status().last_skip_reason == nil, status().last_skip_reason)
+assert(status().last_error == nil, status().last_error)
+
+-- The VimLeavePre fallback does not save the same quit twice.
+local updated = entry.updated_at
+exec('VimLeavePre')
+assert(store.read(id).updated_at == updated, 'exit save was repeated for one quit')
+
+-- Closing one of several ordinary windows is not an exit.
+next_attempt()
+vim.cmd('split ' .. vim.fn.fnameescape(project .. '/two.txt'))
+local split_updated = store.read(id).updated_at
+exec('QuitPre')
+assert(store.read(id).updated_at == split_updated, 'split close replaced the workspace')
+vim.cmd('only')
+
+-- Skips are retained with a machine-readable reason.
+next_attempt()
+workspace.stop()
+exec('VimLeavePre')
+assert(status().last_skip_reason == 'stopped', status().last_skip_reason)
+workspace.start()
+
+next_attempt()
+vim.api.nvim_list_uis = function()
+  return {}
+end
+exec('VimLeavePre')
+assert(status().last_skip_reason == 'no_ui', status().last_skip_reason)
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+
+next_attempt()
+workspace.setup({ directory = temp .. '/state', auto_save = true, suppressed_dirs = { project } })
+exec('VimLeavePre')
+assert(status().last_skip_reason == 'suppressed_directory', status().last_skip_reason)
+workspace.setup({ directory = temp .. '/state', auto_save = true })
+
+next_attempt()
+for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+  if vim.bo[buf].buflisted then
+    vim.bo[buf].buflisted = false
+  end
+end
+exec('VimLeavePre')
+assert(status().last_skip_reason == 'no_files', status().last_skip_reason)
+
+-- A provider can cancel without writing, and the cancellation is visible.
+next_attempt()
+vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
+local cancelling = workspace.register_session_provider({
+  name = 'exit-save-cancel',
+  before_save = function(ctx)
+    if ctx.reason == 'exit_save' then
+      ctx.cancelled = true
+    end
+  end,
+})
+exec('VimLeavePre')
+assert(status().last_skip_reason == 'cancelled', status().last_skip_reason)
+cancelling:remove()
+
+-- A capture failure is retained and notified; a successful manual save clears it.
+next_attempt()
+workspace.setup({ directory = temp .. '/state', auto_save = true, sessionoptions = 'invalid' })
+local before_notifications = #notifications
+exec('VimLeavePre')
+assert(status().last_error and status().last_error ~= '', 'capture failure was not retained')
+assert(#notifications == before_notifications + 1, 'capture failure was not notified')
+workspace.setup({ directory = temp .. '/state', auto_save = true })
+assert(workspace.save())
+assert(status().last_error == nil, status().last_error)
+
+-- Health reports stopped automatic operations and the last skipped save.
+local records = {}
+local original_health = vim.health
+vim.health = {
+  start = function() end,
+  ok = function(message)
+    records[#records + 1] = { level = 'ok', message = message }
+  end,
+  info = function(message)
+    records[#records + 1] = { level = 'info', message = message }
+  end,
+  warn = function(message)
+    records[#records + 1] = { level = 'warn', message = message }
+  end,
+  error = function(message)
+    records[#records + 1] = { level = 'error', message = message }
+  end,
+}
+workspace.stop()
+health.check()
+local stopped = false
+for _, record in ipairs(records) do
+  if record.level == 'warn' and record.message:find('paused after a workspace was deleted or stopped', 1, true) then
+    stopped = true
+  end
+end
+assert(stopped, 'health did not report stopped automatic saving')
+workspace.start()
+
+next_attempt()
+vim.api.nvim_list_uis = function()
+  return {}
+end
+exec('VimLeavePre')
+vim.api.nvim_list_uis = function()
+  return { {} }
+end
+records = {}
+health.check()
+local skipped = false
+for _, record in ipairs(records) do
+  if record.level == 'info' and record.message:find('last automatic save was skipped', 1, true) then
+    skipped = true
+  end
+end
+assert(skipped, 'health did not report the last skipped save')
+vim.health = original_health
+
+notify.send = send
+vim.api.nvim_list_uis = list_uis
+workspace.dispose()
+print('Exit save: QuitPre/leave coalescing, skip reasons, failures and health diagnostics passed')
+vim.cmd('qa!')

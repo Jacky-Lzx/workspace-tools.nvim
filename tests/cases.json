@@ -100,6 +100,27 @@
       "timeout": 90
     },
     {
+      "name": "exit_save",
+      "suite": "unit",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "-l",
+        "tests/exit_save.lua"
+      ],
+      "files": [
+        "tests/exit_save.lua"
+      ],
+      "env": {
+        "WORKSPACE_TEST_DIR": "{tmp}"
+      },
+      "timeout": 90
+    },
+    {
       "name": "providers",
       "suite": "unit",
       "command": [
