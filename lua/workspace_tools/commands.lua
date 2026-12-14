@@ -151,21 +151,13 @@ function M.register(resolve_target)
         local select = ok and adapter or vim.ui.select
         return select(items, opts, on_choice)
       end,
-      items = function()
-        local items = {}
-        for _, action in ipairs(actions) do
-          if action.label then
-            items[#items + 1] = { id = action.name, label = action.label, run = action.run }
-          end
-        end
-        return items
-      end,
     },
     actions = vim.tbl_map(function(action)
       return {
         name = action.name,
         nargs = action.nargs,
         complete = action.complete,
+        menu = action.label and { label = action.label, run = action.run } or false,
         run = function(args)
           local value = user_command.raw_tail(args)
           if value and action.complete then
