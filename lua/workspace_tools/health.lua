@@ -38,7 +38,7 @@ function M.check()
   local store = require('workspace_tools.store')
   local _, errors = store.list()
   for _, err in ipairs(errors) do
-    problem('warn', tostring(err), { 'Inspect :WorkspaceTools info and repair the affected workspace record' })
+    problem('warn', tostring(err), { 'Inspect :WorkspaceTools info_all and repair the affected workspace record' })
   end
   if state.blocked then
     problem(
@@ -56,7 +56,7 @@ function M.check()
   end
   if state.last_error then
     problem('warn', 'The last exit save failed: ' .. state.last_error, {
-      'Inspect :WorkspaceTools info, then retry with :WorkspaceTools save',
+      'Inspect :WorkspaceTools info_all, then retry with :WorkspaceTools save',
     })
   end
   local duplicated_skip = (state.blocked and state.last_skip_reason == 'blocked')
@@ -70,7 +70,7 @@ function M.check()
   if last_exit then
     if last_exit.error and last_exit.error ~= state.last_error then
       problem('warn', 'The last recorded exit save failed: ' .. last_exit.error, {
-        'Inspect :WorkspaceTools info, then retry with :WorkspaceTools save',
+        'Inspect :WorkspaceTools info_all, then retry with :WorkspaceTools save',
       })
     elseif last_exit.reason and last_exit.reason ~= state.last_skip_reason then
       problem('info', 'The last recorded automatic save was skipped: ' .. skip_text(last_exit.reason) .. '.', {
@@ -91,7 +91,7 @@ function M.check()
   if #issues == 0 then
     vim.health.ok('Workspace records and automatic-save state are valid.')
   end
-  vim.health.info('Details: :WorkspaceTools info')
+  vim.health.info('Details: :WorkspaceTools info_all')
 end
 
 return M

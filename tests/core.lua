@@ -61,6 +61,7 @@ for _, command in ipairs({
   'WorkspaceTools delete',
   'WorkspaceTools delete! missing name',
   'WorkspaceTools last',
+  'WorkspaceTools info',
 }) do
   local result = notification(command)
   assert(result.level == vim.log.levels.WARN, command .. ' should warn')
@@ -82,7 +83,7 @@ assert(
   notification('WorkspaceTools restore').opts.body:find('`:WorkspaceTools save`', 1, true),
   'command should use Markdown code'
 )
-local info = notification('WorkspaceTools info')
+local info = notification('WorkspaceTools info_all')
 assert(info.level == vim.log.levels.INFO)
 assert(info.opts.title == 'workspace-tools.nvim' and info.opts.source == 'workspace-tools.nvim')
 assert(info.opts.filetype == 'lua' and info.opts.body:find('state = {', 1, true))

@@ -2,6 +2,7 @@ local user_command = require('base_tools.user_command')
 local registry = user_command.new()
 local context = require('workspace_tools.context')
 local notify = require('workspace_tools.notify')
+local store = require('workspace_tools.store')
 local M = {}
 
 local function api()
@@ -15,7 +16,7 @@ local function notify_result(entry, err, level)
 end
 
 local function workspace_names()
-  local cwd = require('workspace_tools.store').normalize(vim.fn.getcwd())
+  local cwd = store.normalize(vim.fn.getcwd())
   local names = {}
   for _, entry in ipairs(api().list()) do
     if entry.cwd == cwd and entry.name ~= '' then
@@ -27,7 +28,7 @@ end
 
 local function delete_workspace(target, resolve_target)
   -- Resolve the exact ID before displaying an asynchronous confirmation.
-  local entry, err, level = resolve_target(target)
+  local entry, err, level = resolve_target(target, '. Use `:WorkspaceTools search` to browse saved workspaces.')
   if not entry then
     notify_result(nil, err, level)
     return
@@ -41,18 +42,8 @@ local function delete_workspace(target, resolve_target)
   end)
 end
 
-local function show_info()
-  local store = require('workspace_tools.store')
-  context:notify(
-    vim.inspect({
-      state = api().status(),
-      directory = store.directory(),
-      diagnostic = store.read_diagnostic(),
-      records = { store.list() },
-    }),
-    vim.log.levels.INFO,
-    { filetype = 'lua' }
-  )
+local function show_info(value)
+  context:notify(vim.inspect(value), vim.log.levels.INFO, { filetype = 'lua' })
 end
 
 function M.register(resolve_target)
@@ -126,9 +117,29 @@ function M.register(resolve_target)
     },
     {
       name = 'info',
-      label = 'Inspect workspace state and saved records',
+      label = 'Inspect the current workspace',
       nargs = 0,
-      run = show_info,
+      run = function()
+        local entry, err, level = resolve_target()
+        if entry then
+          show_info(store.metadata(entry))
+        else
+          notify_result(nil, err, level)
+        end
+      end,
+    },
+    {
+      name = 'info_all',
+      label = 'Inspect all saved workspaces and diagnostics',
+      nargs = 0,
+      run = function()
+        show_info({
+          state = api().status(),
+          directory = store.directory(),
+          diagnostic = store.read_diagnostic(),
+          records = { store.list() },
+        })
+      end,
     },
   }
 

@@ -96,8 +96,13 @@ COMMANDS                                            *workspace-tools-commands*
 
                                                             *:WorkspaceTools-info*
 `:WorkspaceTools info`
-    Inspect lifecycle state, the storage directory, workspace metadata and
-    corrupt-record errors.
+    Show the saved metadata for the active workspace in the current directory,
+    or the unnamed default when no workspace is active there.
+
+                                                        *:WorkspaceTools-info_all*
+`:WorkspaceTools info_all`
+    Inspect lifecycle state, the storage directory, the last exit-save
+    diagnostic, all saved workspace metadata and corrupt-record errors.
 
 Names may contain spaces. Omitted names refer to the active workspace in the
 current directory, falling back to the unnamed default. Explicitly passing
@@ -260,7 +265,7 @@ again at |VimLeavePre| as a fallback. The QuitPre pass happens before the
 modified-buffer check, so a blocked `:qa` still records the current layout;
 repeated passes are coalesced. Skipped exit saves and the last exit-save error
 are kept in `status()` as `last_skip_reason` and `last_error`, and persisted in
-`last-exit.log` for the next `:WorkspaceTools info` or `:checkhealth`.
+`last-exit.log` for the next `:WorkspaceTools info_all` or `:checkhealth`.
 
 Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
 false or raising an error. Post-hooks run after the action has committed;
@@ -288,8 +293,9 @@ an error when unavailable. The enhanced picker uses shared component defaults
 and makes displayed dates searchable. See |workspace-tools-search|.
 
 notification-tools.nvim: When it handles `vim.notify`, renders titled Markdown
-notifications and Lua-formatted `:WorkspaceTools info` output. Otherwise the current
-`vim.notify` handler is used; Neovim's default displays plain text.
+notifications and Lua-formatted output for `:WorkspaceTools info` and
+`:WorkspaceTools info_all`. Otherwise the current `vim.notify` handler is used;
+Neovim's default displays plain text.
 Operation notifications use the title workspace-tools; Info uses
 workspace-tools.nvim.
 
@@ -338,7 +344,7 @@ Saved options such as 'foldexpr' still require their owning config/plugin.
 
 Use `:checkhealth workspace_tools` to inspect corrupt records, blocked or
 stopped automatic saving and the last skipped or failed exit save after setup.
-Use `:WorkspaceTools info` for metadata, including missing project directories.
+Use `:WorkspaceTools info_all` for metadata, including missing project directories.
 
 ==============================================================================
 SESSION GUARANTEES                                *workspace-tools-guarantees*
@@ -382,8 +388,8 @@ TROUBLESHOOTING                              *workspace-tools-troubleshooting*
 Run `:checkhealth workspace_tools` for dependency errors, corrupt records,
 blocked or stopped automatic saving, and the last skipped or failed exit save.
 Before setup, it checks dependencies and skips saved records. After setup, use
-`:WorkspaceTools info` to inspect lifecycle state,
-storage location, metadata (including missing directories) and record errors.
+`:WorkspaceTools info_all` to inspect lifecycle state, storage location,
+metadata (including missing directories) and record errors.
 
 For missing optional plugins and fallbacks, see |workspace-tools-integrations|.
 

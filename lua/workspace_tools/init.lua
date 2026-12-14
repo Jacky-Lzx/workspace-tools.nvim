@@ -274,8 +274,8 @@ end
 function M.setup(opts)
   config:configure(opts, function()
     if not unregister_commands then
-      unregister_commands = require('workspace_tools.commands').register(function(target)
-        return operation_result(pcall(resolve, target, '. Use `:WorkspaceTools search` to browse saved workspaces.'))
+      unregister_commands = require('workspace_tools.commands').register(function(target, missing_hint)
+        return operation_result(pcall(resolve, target, missing_hint))
       end)
     end
   end)

@@ -32,7 +32,7 @@ local candidates = vim.fn.getcompletion('WorkspaceTools ', 'cmdline')
 assert(
   vim.deep_equal(
     candidates,
-    { 'save', 'restore', 'search', 'last', 'delete', 'delete!', 'stop', 'start', 'info', 'menu' }
+    { 'save', 'restore', 'search', 'last', 'delete', 'delete!', 'stop', 'start', 'info', 'info_all', 'menu' }
   )
 )
 assert(vim.deep_equal(vim.fn.getcompletion('WorkspaceTools re', 'cmdline'), { 'restore' }))
@@ -45,7 +45,15 @@ local other = project .. '/other'
 vim.fn.mkdir(other, 'p')
 local name = string.rep('a', 64)
 api.nvim_set_current_dir(project)
+local default = assert(workspace.save())
 local selected = assert(workspace.save({ name = name }))
+local body
+vim.notify = function(_, level, opts)
+  assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
+  body = opts.body
+end
+vim.cmd('WorkspaceTools info')
+assert(body == vim.inspect(selected), 'info should display only the active workspace metadata')
 local confirm
 vim.ui.select = function(_, opts, on_choice)
   assert(opts.prompt == 'Delete workspace ' .. name .. '?')
@@ -58,19 +66,26 @@ assert(confirm, 'delete must prompt for a hex-shaped workspace name')
 confirm('Delete')
 local store = require('workspace_tools.store')
 assert(not store.read(selected.id) and store.read(active.id))
+api.nvim_set_current_dir(project)
+vim.cmd('WorkspaceTools info')
+assert(body == vim.inspect(default), 'info should use the unnamed workspace in the current directory')
+vim.cmd('WorkspaceTools info_all')
+assert(body:find(default.id, 1, true) and body:find(active.id, 1, true))
+assert(body:find('state = {', 1, true) and body:find('records = {', 1, true))
 api.nvim_set_current_dir(cwd)
 
 workspace.disable()
 local picked
 vim.ui.select = function(items, opts, on_choice)
   assert(opts.prompt == 'WorkspaceTools')
-  assert(#items == 8)
+  assert(#items == 9)
   local by_id = {}
   for _, item in ipairs(items) do
     assert(item.label ~= item.id)
     by_id[item.id] = item
   end
   assert(by_id.delete and not by_id['delete!'])
+  assert(by_id.info and by_id.info_all)
   if picked then
     on_choice(by_id[picked])
   else
@@ -79,7 +94,7 @@ vim.ui.select = function(items, opts, on_choice)
 end
 vim.cmd('WorkspaceTools')
 assert(not workspace.status().initialized, 'cancelling the menu resumed automatic operations')
-picked = 'info'
+picked = 'info_all'
 vim.notify = function(_, level, opts)
   assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
   assert(opts.body:find('initialized = false', 1, true))

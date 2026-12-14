@@ -48,7 +48,11 @@ Open the command menu with `:WorkspaceTools`, or run a subcommand directly.
 :WorkspaceTools save Review
 :WorkspaceTools search
 :WorkspaceTools info
+:WorkspaceTools info_all
 ```
+
+Use `info` for the current workspace and `info_all` for all saved workspaces
+and diagnostics.
 
 ## Documentation
 
