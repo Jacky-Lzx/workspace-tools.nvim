@@ -308,61 +308,6 @@ for _, win in ipairs(vim.api.nvim_tabpage_list_wins(vim.api.nvim_list_tabpages()
 end
 assert(local_window, 'window local directory not restored')
 
--- Exit saves resolve cwd after before_save providers and recheck suppression.
-local destination = a .. '/window-local'
-local suppressed = a .. '/tab-local'
-local reasons = {}
-local return_to
-local exit_provider = workspace.register_session_provider({
-  name = 'core-exit-provider',
-  priority = -1000,
-  before_save = function(ctx)
-    if ctx.reason == 'exit_save' and return_to then
-      vim.api.nvim_set_current_dir(return_to)
-    end
-  end,
-})
-workspace.setup({
-  directory = temp .. '/automatic state',
-  auto_save = true,
-  suppressed_dirs = { suppressed },
-  hooks = {
-    pre_save = {
-      function(_, ctx)
-        reasons[#reasons + 1] = ctx.reason
-      end,
-    },
-  },
-})
-workspace.start()
-vim.api.nvim_set_current_dir(a)
-local notify = require('workspace_tools.notify')
-local list_uis, send = vim.api.nvim_list_uis, notify.send
-local notifications = 0
-vim.api.nvim_list_uis = function()
-  return { {} }
-end
-notify.send = function()
-  notifications = notifications + 1
-end
-local manual = must(workspace.save())
-assert(reasons[#reasons] == 'manual_save' and manual.cwd == store.normalize(a))
-return_to = destination
-vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
-assert(reasons[#reasons] == 'exit_save')
-assert(workspace.status().active.cwd == destination, 'exit save should use the provider-selected cwd')
-assert(store.read(store.id(destination, '')))
-vim.api.nvim_set_current_dir(a)
-return_to = suppressed
--- QuitPre and VimLeavePre coalesce attempts within half a second; this is a
--- distinct quit attempt, not the same one.
-vim.wait(600)
-vim.api.nvim_exec_autocmds('VimLeavePre', { group = 'WorkspaceTools' })
-assert(not store.read(store.id(suppressed, '')), 'exit save must respect the selected cwd suppression')
-assert(workspace.status().last_skip_reason == 'suppressed_directory', 'exit skip reason not retained')
-assert(notifications == 0)
-vim.api.nvim_list_uis, notify.send = list_uis, send
-exit_provider:remove()
 workspace.disable()
 
 print(

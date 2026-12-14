@@ -181,6 +181,53 @@ assert(persisted, 'health did not report the persisted diagnostic')
 store.clear_diagnostic()
 vim.health = original_health
 
+-- Exit saves resolve cwd after before_save providers and recheck suppression.
+local destination = temp .. '/provider-project'
+local suppressed = temp .. '/suppressed-project'
+vim.fn.mkdir(destination, 'p')
+vim.fn.mkdir(suppressed, 'p')
+local return_to
+local exit_provider = workspace.register_session_provider({
+  name = 'exit-save-cwd',
+  before_save = function(ctx)
+    if ctx.reason == 'exit_save' then
+      vim.api.nvim_set_current_dir(return_to)
+    end
+  end,
+})
+local reasons = {}
+workspace.setup({
+  directory = temp .. '/state',
+  auto_save = true,
+  suppressed_dirs = { suppressed },
+  hooks = {
+    pre_save = {
+      function(_, ctx)
+        reasons[#reasons + 1] = ctx.reason
+      end,
+    },
+  },
+})
+local manual = assert(workspace.save())
+assert(reasons[1] == 'manual_save' and manual.cwd == project)
+return_to = destination
+next_attempt()
+exec('VimLeavePre')
+assert(reasons[2] == 'exit_save')
+assert(status().active.cwd == destination, 'exit save should use the provider-selected cwd')
+assert(store.read(store.id(destination, '')))
+
+vim.api.nvim_set_current_dir(project)
+return_to = suppressed
+local notification_count = #notifications
+next_attempt()
+exec('VimLeavePre')
+assert(#reasons == 2, 'suppressed exit save should skip pre_save')
+assert(not store.read(store.id(suppressed, '')), 'exit save must respect the selected cwd suppression')
+assert(status().last_skip_reason == 'suppressed_directory', 'exit skip reason not retained')
+assert(#notifications == notification_count)
+exit_provider:remove()
+
 notify.send = send
 vim.api.nvim_list_uis = list_uis
 workspace.dispose()
