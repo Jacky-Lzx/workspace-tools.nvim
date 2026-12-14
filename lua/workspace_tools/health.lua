@@ -1,5 +1,22 @@
 local M = {}
 
+local skip_reasons = {
+  auto_save_disabled = 'auto_save is disabled',
+  busy = 'another workspace operation was running',
+  blocked = 'automatic saving is blocked after a restore failure',
+  stopped = 'automatic saving is paused after delete or stop',
+  no_ui = 'Neovim has no attached UI',
+  stdin = 'the session was started from stdin',
+  file_arguments = 'Neovim was started with file arguments',
+  suppressed_directory = 'the directory is in suppressed_dirs',
+  no_files = 'no listed ordinary file buffers were open',
+  cancelled = 'a session provider cancelled the save',
+}
+
+local function skip_text(reason)
+  return skip_reasons[reason] or reason
+end
+
 function M.check()
   vim.health.start('workspace-tools.nvim')
   local version, err = require('workspace_tools.requirements').check()
@@ -45,23 +62,21 @@ function M.check()
   local duplicated_skip = (state.blocked and state.last_skip_reason == 'blocked')
     or (state.stopped and state.last_skip_reason == 'stopped')
   if state.last_skip_reason and not duplicated_skip then
-    local reasons = {
-      auto_save_disabled = 'auto_save is disabled',
-      busy = 'another workspace operation was running',
-      blocked = 'automatic saving is blocked after a restore failure',
-      stopped = 'automatic saving is paused after delete or stop',
-      no_ui = 'Neovim has no attached UI',
-      stdin = 'the session was started from stdin',
-      file_arguments = 'Neovim was started with file arguments',
-      suppressed_directory = 'the directory is in suppressed_dirs',
-      no_files = 'no listed ordinary file buffers were open',
-      cancelled = 'a session provider cancelled the save',
-    }
-    problem(
-      'info',
-      'The last automatic save was skipped: ' .. (reasons[state.last_skip_reason] or state.last_skip_reason) .. '.',
-      { 'Open a project file or run :WorkspaceTools save to record a workspace' }
-    )
+    problem('info', 'The last automatic save was skipped: ' .. skip_text(state.last_skip_reason) .. '.', {
+      'Open a project file or run :WorkspaceTools save to record a workspace',
+    })
+  end
+  local last_exit = store.read_diagnostic()
+  if last_exit then
+    if last_exit.error and last_exit.error ~= state.last_error then
+      problem('warn', 'The last recorded exit save failed: ' .. last_exit.error, {
+        'Inspect :WorkspaceTools info, then retry with :WorkspaceTools save',
+      })
+    elseif last_exit.reason and last_exit.reason ~= state.last_skip_reason then
+      problem('info', 'The last recorded automatic save was skipped: ' .. skip_text(last_exit.reason) .. '.', {
+        'Open a project file or run :WorkspaceTools save to record a workspace',
+      })
+    end
   end
 
   table.sort(issues, function(a, b)

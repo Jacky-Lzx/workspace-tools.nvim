@@ -259,7 +259,8 @@ Exit saves run at |QuitPre| for the last ordinary window in the last tab and
 again at |VimLeavePre| as a fallback. The QuitPre pass happens before the
 modified-buffer check, so a blocked `:qa` still records the current layout;
 repeated passes are coalesced. Skipped exit saves and the last exit-save error
-are kept in `status()` as `last_skip_reason` and `last_error`.
+are kept in `status()` as `last_skip_reason` and `last_error`, and persisted in
+`last-exit.log` for the next `:WorkspaceTools info` or `:checkhealth`.
 
 Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
 false or raising an error. Post-hooks run after the action has committed;
@@ -312,6 +313,10 @@ Each workspace is a single private JSON bundle under `directory`, named by the
 SHA-256 of its canonical cwd and name. Session bytes are Base64-encoded
 because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
+
+`last-exit.log` stores only the most recent skipped or failed exit save for
+diagnostics. It is not a workspace record and is removed after a successful
+save.
 
 Only the plugin store is read. Like any native Vim session, its contents can
 execute Vimscript. For migration from another session plugin, see

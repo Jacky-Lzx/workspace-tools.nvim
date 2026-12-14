@@ -60,11 +60,13 @@ local function delete_workspace(target)
 end
 
 local function show_info()
+  local store = require('workspace_tools.store')
   context:notify(
     vim.inspect({
       state = api().status(),
-      directory = require('workspace_tools.store').directory(),
-      records = { require('workspace_tools.store').list() },
+      directory = store.directory(),
+      diagnostic = store.read_diagnostic(),
+      records = { store.list() },
     }),
     vim.log.levels.INFO,
     { filetype = 'lua' }

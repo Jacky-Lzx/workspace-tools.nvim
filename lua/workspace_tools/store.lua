@@ -70,6 +70,66 @@ function M.prepare()
   assert(vim.fn.mkdir(M.directory(), 'p', 448) == 1 or vim.fn.isdirectory(M.directory()) == 1, 'cannot create store')
 end
 
+local diagnostic_file = 'last-exit.log'
+
+---@class workspace_tools.ExitDiagnostic
+---@field time number
+---@field cwd? string
+---@field files? string[]
+---@field reason? string
+---@field error? string
+
+---Path of the persisted last exit-save diagnostic.
+---@return string path
+function M.diagnostic_path()
+  return M.directory() .. '/' .. diagnostic_file
+end
+
+---Persist the latest skipped or failed exit save without touching workspace records.
+---@param entry workspace_tools.ExitDiagnostic
+---@return boolean? ok
+---@return string? error
+function M.write_diagnostic(entry)
+  M.prepare()
+  local ok, encoded = pcall(vim.json.encode, entry)
+  if not ok then
+    return nil, tostring(encoded)
+  end
+  return file.write_atomic(M.diagnostic_path(), encoded)
+end
+
+---Remove the persisted diagnostic after a successful save.
+function M.clear_diagnostic()
+  local path = M.diagnostic_path()
+  if vim.fn.filereadable(path) == 1 then
+    pcall(vim.uv.fs_unlink, path)
+  end
+end
+
+---Read the persisted last exit-save diagnostic.
+---@return workspace_tools.ExitDiagnostic? entry
+function M.read_diagnostic()
+  local path = M.diagnostic_path()
+  if vim.fn.filereadable(path) == 0 then
+    return nil
+  end
+  local ok, entry = pcall(function()
+    return vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
+  end)
+  if
+    not ok
+    or type(entry) ~= 'table'
+    or type(entry.time) ~= 'number'
+    or (entry.reason ~= nil and type(entry.reason) ~= 'string')
+    or (entry.error ~= nil and type(entry.error) ~= 'string')
+    or (entry.cwd ~= nil and type(entry.cwd) ~= 'string')
+    or (entry.files ~= nil and not vim.islist(entry.files))
+  then
+    return nil
+  end
+  return entry
+end
+
 ---Create the bundle directory and return a unique private temporary path.
 ---@param suffix string Suffix including its leading dot, such as `'.vim'`.
 ---@return string path

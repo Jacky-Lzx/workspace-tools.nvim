@@ -212,6 +212,7 @@ local function save(opts, reason)
       store.write(entry)
       state.active, state.blocked, state.explicit = store.metadata(entry), false, true
       state.last_skip_reason, state.last_error = nil, nil
+      pcall(store.clear_diagnostic)
       announce('Saved', entry, reason)
       hooks('post_save', entry, ctx)
       return store.metadata(entry)
@@ -221,13 +222,24 @@ end
 
 -- Exit saves are shared by QuitPre and VimLeavePre. QuitPre runs before the
 -- modified-buffer check, so a blocked :qa still records the current layout.
+local function record_exit_diagnostic(reason, err)
+  pcall(store.write_diagnostic, {
+    time = now(),
+    cwd = store.normalize(vim.fn.getcwd()),
+    files = session.files(),
+    reason = reason,
+    error = err,
+  })
+end
+
 local function exit_save()
   local denied = (not config:get('auto_save') and 'auto_save_disabled') or automatic_denied()
   if not denied and #session.files() == 0 then
     denied = 'no_files'
   end
   if denied then
-    state.last_skip_reason = denied
+    state.last_skip_reason, state.last_error = denied, nil
+    record_exit_diagnostic(denied)
     return
   end
 
@@ -243,9 +255,14 @@ local function exit_save()
     state.last_error = nil
   elseif err then
     state.last_error = err
+    record_exit_diagnostic(nil, err)
     notify.send(err)
-  elseif not state.last_skip_reason then
-    state.last_skip_reason = 'cancelled'
+  else
+    if not state.last_skip_reason then
+      state.last_skip_reason = 'cancelled'
+    end
+    state.last_error = nil
+    record_exit_diagnostic(state.last_skip_reason)
   end
 end
 

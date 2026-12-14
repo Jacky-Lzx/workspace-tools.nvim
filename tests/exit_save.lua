@@ -62,6 +62,8 @@ next_attempt()
 workspace.stop()
 exec('VimLeavePre')
 assert(status().last_skip_reason == 'stopped', status().last_skip_reason)
+local diagnostic = assert(store.read_diagnostic())
+assert(diagnostic.reason == 'stopped', vim.inspect(diagnostic))
 workspace.start()
 
 next_attempt()
@@ -111,9 +113,12 @@ local before_notifications = #notifications
 exec('VimLeavePre')
 assert(status().last_error and status().last_error ~= '', 'capture failure was not retained')
 assert(#notifications == before_notifications + 1, 'capture failure was not notified')
+diagnostic = assert(store.read_diagnostic())
+assert(diagnostic.error == status().last_error, vim.inspect(diagnostic))
 workspace.setup({ directory = temp .. '/state', auto_save = true })
 assert(workspace.save())
 assert(status().last_error == nil, status().last_error)
+assert(store.read_diagnostic() == nil, 'successful save did not clear the persisted diagnostic')
 
 -- Health reports stopped automatic operations and the last skipped save.
 local records = {}
@@ -161,6 +166,19 @@ for _, record in ipairs(records) do
   end
 end
 assert(skipped, 'health did not report the last skipped save')
+
+-- A diagnostic from an earlier process is still visible on the next start.
+store.write_diagnostic({ time = os.time(), reason = 'file_arguments' })
+records = {}
+health.check()
+local persisted = false
+for _, record in ipairs(records) do
+  if record.level == 'info' and record.message:find('last recorded automatic save was skipped', 1, true) then
+    persisted = true
+  end
+end
+assert(persisted, 'health did not report the persisted diagnostic')
+store.clear_diagnostic()
 vim.health = original_health
 
 notify.send = send
