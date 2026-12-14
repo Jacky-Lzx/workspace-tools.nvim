@@ -55,15 +55,19 @@ end
 vim.cmd('WorkspaceTools info')
 assert(body == vim.inspect(selected), 'info should display only the active workspace metadata')
 local confirm
-vim.ui.select = function(_, opts, on_choice)
+local select = require('base_tools.select')
+local original_confirm = select.confirm
+select.confirm = function(opts, on_choice)
   assert(opts.prompt == 'Delete workspace ' .. name .. '?')
+  assert(opts.yes_label == 'Delete' and opts.no_label == 'Cancel')
   confirm = on_choice
 end
 vim.cmd('WorkspaceTools delete ' .. name)
 api.nvim_set_current_dir(other)
 local active = assert(workspace.save({ name = name }))
 assert(confirm, 'delete must prompt for a hex-shaped workspace name')
-confirm('Delete')
+confirm(true)
+select.confirm = original_confirm
 local store = require('workspace_tools.store')
 assert(not store.read(selected.id) and store.read(active.id))
 api.nvim_set_current_dir(project)

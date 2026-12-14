@@ -62,7 +62,30 @@ elseif case == 'delete' then
   workspace.setup(options)
   vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
   assert(workspace.restore({ id = id }))
-  assert(workspace.delete())
+  local function confirm(stage, exists, after)
+    vim.cmd('WorkspaceTools delete')
+    local dialog = vim.api.nvim_get_current_win()
+    assert(vim.api.nvim_win_get_config(dialog).relative ~= '')
+    vim.api.nvim_create_autocmd('WinClosed', {
+      pattern = tostring(dialog),
+      once = true,
+      callback = function()
+        vim.schedule(function()
+          assert((store.read(id) ~= nil) == exists, stage)
+          after()
+        end)
+      end,
+    })
+    vim.fn.writefile({ stage }, directory .. '/stage')
+  end
+  vim.schedule(function()
+    confirm('delete_cancel', true, function()
+      confirm('delete_accept', false, function()
+        vim.cmd('qa!')
+      end)
+    end)
+  end)
+  return
 elseif case == 'blocked' then
   workspace.setup(options)
   vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))

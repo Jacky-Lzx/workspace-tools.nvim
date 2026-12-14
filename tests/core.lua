@@ -261,17 +261,15 @@ assert(vim.deep_equal(completed, { [[command\ \ name]] }), vim.inspect(completed
 vim.cmd('WorkspaceTools restore ' .. completed[1])
 assert(workspace.status().active.id == command_id)
 
-local select, confirm = vim.ui.select
-vim.ui.select = function(items, opts, on_choice)
-  assert(vim.deep_equal(items, { 'Cancel', 'Delete' }))
-  assert(opts.prompt == 'Delete workspace command  name?')
-  confirm = on_choice
-end
+local origin = vim.api.nvim_get_current_win()
 vim.cmd('WorkspaceTools delete command  name')
-assert(confirm and store.read(command_id), 'delete must wait for confirmation')
-confirm('Cancel')
+local dialog = vim.api.nvim_get_current_win()
+assert(dialog ~= origin and store.read(command_id), 'delete must wait for confirmation')
+local text = table.concat(vim.api.nvim_buf_get_lines(0, 0, -1, false), '\n')
+assert(text:find('Delete workspace command  name?', 1, true) and text:match('Delete%s+Cancel'))
+assert(vim.fn.maparg('<CR>', 'n', false, true).callback)()
 assert(store.read(command_id))
-vim.ui.select = select
+assert(not vim.api.nvim_win_is_valid(dialog) and vim.api.nvim_get_current_win() == origin)
 vim.cmd('WorkspaceTools delete! command  name')
 assert(not store.read(command_id))
 assert(workspace.status().stopped)

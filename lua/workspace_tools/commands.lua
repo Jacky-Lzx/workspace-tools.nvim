@@ -33,10 +33,13 @@ local function delete_workspace(target, resolve_target)
     notify_result(nil, err, level)
     return
   end
-  vim.ui.select({ 'Cancel', 'Delete' }, {
+  require('base_tools.select').confirm({
+    context = context,
     prompt = 'Delete workspace ' .. (entry.name ~= '' and entry.name or entry.cwd) .. '?',
-  }, function(choice)
-    if choice == 'Delete' then
+    yes_label = 'Delete',
+    no_label = 'Cancel',
+  }, function(accepted)
+    if accepted then
       notify_result(api().delete({ id = entry.id }))
     end
   end)

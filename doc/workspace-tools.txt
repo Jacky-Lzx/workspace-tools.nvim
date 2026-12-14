@@ -19,7 +19,7 @@ CONTENTS                                                     *workspace-tools*
 ==============================================================================
 QUICK START                                       *workspace-tools-quickstart*
 
-Requires Neovim 0.12+ and base-tools.nvim 0.1.x (at least 0.1.19). Optional
+Requires Neovim 0.12+ and base-tools.nvim 0.1.x (at least 0.1.20). Optional
 integrations and fallbacks are described in |workspace-tools-integrations|.
 
 >lua
@@ -82,7 +82,10 @@ COMMANDS                                            *workspace-tools-commands*
                                                           *:WorkspaceTools-delete*
 `:WorkspaceTools delete[!] [target]`
     Delete the active/default workspace or the given name/ID. Without !,
-    request confirmation.
+    open a confirmation window with Cancel selected. Press y to delete or
+    Esc to cancel. Themes can style the window with the BaseToolsSelectNormal,
+    BaseToolsSelectBorder, BaseToolsSelectTitle and BaseToolsSelectSelected
+    highlight groups.
 
                                                             *:WorkspaceTools-stop*
 `:WorkspaceTools stop`

@@ -31,7 +31,8 @@ def run(directory, case, script="tui", argv=()):
     os.close(slave)
     handled, output = set(), bytearray()
     actions = {"open": b"\x1b[17~", "move": b"\x0e", "long": b"x" * 120, "filter": b"\x15bta-trgt-wrkspc",
-               "confirm": b"\r", "reopen": b"\x1b[17~", "cancel": b"\x1b", "command_cancel": b"\x1b"}
+               "confirm": b"\r", "reopen": b"\x1b[17~", "cancel": b"\x1b", "command_cancel": b"\x1b",
+               "delete_cancel": b"\r", "delete_accept": b"y"}
     deadline = time.monotonic() + 25
     try:
         while process.poll() is None and time.monotonic() < deadline:
@@ -93,7 +94,7 @@ def main():
         from base64 import b64decode
         data = json.loads(records[0].read_bytes())
         assert b64decode(data["session"]) == b"invalid session command\n", "failed restore overwritten on exit"
-        print("PASS cross-process exit save, delete suppression, failed-restore protection, private UTF-8 bundles")
+        print("PASS cross-process exit save, delete confirmation and suppression, failed-restore protection, private UTF-8 bundles")
     for case in ("suppressed", "stopped", "file_arg"):
         with tempfile.TemporaryDirectory(prefix="workspace-skip-") as temp:
             directory = Path(temp)
