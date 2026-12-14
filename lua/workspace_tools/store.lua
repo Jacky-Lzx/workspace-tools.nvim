@@ -208,6 +208,12 @@ function M.read(id)
   return entry
 end
 
+---Remove the bundle for a workspace ID.
+---@param id string
+function M.delete(id)
+  assert(vim.uv.fs_unlink(M.path(id)))
+end
+
 ---Build metadata from an entry, omitting its session script and adding derived display fields.
 ---@param entry workspace_tools.Entry
 ---@return workspace_tools.Metadata metadata

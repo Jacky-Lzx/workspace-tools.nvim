@@ -47,6 +47,16 @@ local function hooks(event, entry, ctx)
   end
 end
 
+local function operation_result(ok, value)
+  if ok then
+    return value
+  end
+  if type(value) == 'table' and value.level == vim.log.levels.WARN and type(value.message) == 'string' then
+    return nil, value.message, value.level
+  end
+  return nil, tostring(value)
+end
+
 local function operation(callback, restoring)
   if not state.initialized then
     M.setup()
@@ -57,16 +67,10 @@ local function operation(callback, restoring)
   state.busy = true
   local ok, value = pcall(callback)
   state.busy = false
-  if not ok then
-    if restoring then
-      state.blocked = true
-    end
-    if type(value) == 'table' and value.level == vim.log.levels.WARN and type(value.message) == 'string' then
-      return nil, value.message, value.level
-    end
-    return nil, tostring(value)
+  if not ok and restoring then
+    state.blocked = true
   end
-  return value
+  return operation_result(ok, value)
 end
 
 local function current(name)
@@ -79,13 +83,13 @@ local function current(name)
   return cwd, name
 end
 
-local function resolve(target)
+local function resolve(target, missing_hint)
+  missing_hint = missing_hint
+    or '. Use `:WorkspaceTools save` to create one or `:WorkspaceTools search` to choose another.'
   local function found(entry, description)
     if not entry then
       error({
-        message = 'No saved workspace '
-          .. description
-          .. '. Use `:WorkspaceTools save` to create one or `:WorkspaceTools search` to choose another.',
+        message = 'No saved workspace ' .. description .. missing_hint,
         level = vim.log.levels.WARN,
       }, 0)
     end
@@ -231,7 +235,7 @@ end
 function M.delete(target)
   return operation(function()
     local entry = resolve(target)
-    assert(vim.uv.fs_unlink(store.path(entry.id)))
+    store.delete(entry.id)
     if state.active and state.active.id == entry.id then
       state.active = nil
       state.stopped = true -- do not recreate a deliberately deleted workspace on exit
@@ -269,7 +273,9 @@ end
 function M.setup(opts)
   config:configure(opts, function()
     if not unregister_commands then
-      unregister_commands = require('workspace_tools.commands').register()
+      unregister_commands = require('workspace_tools.commands').register(function(target)
+        return operation_result(pcall(resolve, target, '. Use `:WorkspaceTools search` to browse saved workspaces.'))
+      end)
     end
   end)
   lifecycle.enable(state, save, restore)

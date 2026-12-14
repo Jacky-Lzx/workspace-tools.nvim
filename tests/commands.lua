@@ -37,6 +37,29 @@ assert(
 )
 assert(vim.deep_equal(vim.fn.getcompletion('WorkspaceTools re', 'cmdline'), { 'restore' }))
 
+-- A name shaped like an ID falls back to a name. Confirmation keeps the
+-- original ID even if another workspace with the same name becomes active.
+local cwd = vim.fn.getcwd()
+local project = vim.fn.tempname()
+local other = project .. '/other'
+vim.fn.mkdir(other, 'p')
+local name = string.rep('a', 64)
+api.nvim_set_current_dir(project)
+local selected = assert(workspace.save({ name = name }))
+local confirm
+vim.ui.select = function(_, opts, on_choice)
+  assert(opts.prompt == 'Delete workspace ' .. name .. '?')
+  confirm = on_choice
+end
+vim.cmd('WorkspaceTools delete ' .. name)
+api.nvim_set_current_dir(other)
+local active = assert(workspace.save({ name = name }))
+assert(confirm, 'delete must prompt for a hex-shaped workspace name')
+confirm('Delete')
+local store = require('workspace_tools.store')
+assert(not store.read(selected.id) and store.read(active.id))
+api.nvim_set_current_dir(cwd)
+
 workspace.disable()
 local picked
 vim.ui.select = function(items, opts, on_choice)

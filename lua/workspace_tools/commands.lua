@@ -24,30 +24,11 @@ local function workspace_names()
   return names
 end
 
-local function delete_workspace(target)
+local function delete_workspace(target, resolve_target)
   -- Resolve the exact ID before displaying an asynchronous confirmation.
-  local store = require('workspace_tools.store')
-  local cwd = store.normalize(vim.fn.getcwd())
-  local active = api().status().active
-  local name = target or (active and active.cwd == cwd and active.name) or ''
-  local id = #name == 64 and name:match('^[a-f0-9]+$') and name or store.id(cwd, name)
-  local ok, entry = pcall(store.read, id)
-  if ok and not entry and id == name then
-    ok, entry = pcall(store.read, store.id(cwd, name))
-  end
-  if not ok or not entry then
-    if not ok then
-      notify_result(nil, tostring(entry))
-    else
-      notify_result(
-        nil,
-        ('No saved workspace %sfor %s. Use `:WorkspaceTools search` to browse saved workspaces.'):format(
-          name ~= '' and ('named ' .. notify.code(name) .. ' ') or '',
-          notify.code(cwd)
-        ),
-        vim.log.levels.WARN
-      )
-    end
+  local entry, err, level = resolve_target(target)
+  if not entry then
+    notify_result(nil, err, level)
     return
   end
   vim.ui.select({ 'Cancel', 'Delete' }, {
@@ -73,81 +54,83 @@ local function show_info()
   )
 end
 
-local actions = {
-  {
-    name = 'save',
-    label = 'Save the current workspace',
-    nargs = '*',
-    complete = { workspace_names },
-    run = function(name)
-      notify_result(api().save({ name = name }))
-    end,
-  },
-  {
-    name = 'restore',
-    label = 'Restore a saved workspace',
-    nargs = '*',
-    complete = { workspace_names },
-    run = function(target)
-      notify_result(api().restore(target))
-    end,
-  },
-  {
-    name = 'search',
-    label = 'Search workspace history',
-    nargs = '*',
-    run = function(query)
-      api().search({ query = query or '' })
-    end,
-  },
-  {
-    name = 'last',
-    label = 'Restore the most recently used workspace',
-    nargs = 0,
-    run = function()
-      notify_result(api().last())
-    end,
-  },
-  {
-    name = 'delete',
-    label = 'Delete a saved workspace',
-    nargs = '*',
-    complete = { workspace_names },
-    run = delete_workspace,
-  },
-  {
-    name = 'delete!',
-    nargs = '*',
-    complete = { workspace_names },
-    run = function(target)
-      notify_result(api().delete(target))
-    end,
-  },
-  {
-    name = 'stop',
-    label = 'Pause automatic workspace operations',
-    nargs = 0,
-    run = function()
-      api().stop()
-    end,
-  },
-  {
-    name = 'start',
-    label = 'Resume automatic workspace operations',
-    nargs = 0,
-    run = function()
-      api().start()
-    end,
-  },
-  {
-    name = 'info',
-    label = 'Inspect workspace state and saved records',
-    nargs = 0,
-    run = show_info,
-  },
-}
+function M.register(resolve_target)
+  local actions = {
+    {
+      name = 'save',
+      label = 'Save the current workspace',
+      nargs = '*',
+      complete = { workspace_names },
+      run = function(name)
+        notify_result(api().save({ name = name }))
+      end,
+    },
+    {
+      name = 'restore',
+      label = 'Restore a saved workspace',
+      nargs = '*',
+      complete = { workspace_names },
+      run = function(target)
+        notify_result(api().restore(target))
+      end,
+    },
+    {
+      name = 'search',
+      label = 'Search workspace history',
+      nargs = '*',
+      run = function(query)
+        api().search({ query = query or '' })
+      end,
+    },
+    {
+      name = 'last',
+      label = 'Restore the most recently used workspace',
+      nargs = 0,
+      run = function()
+        notify_result(api().last())
+      end,
+    },
+    {
+      name = 'delete',
+      label = 'Delete a saved workspace',
+      nargs = '*',
+      complete = { workspace_names },
+      run = function(target)
+        delete_workspace(target, resolve_target)
+      end,
+    },
+    {
+      name = 'delete!',
+      nargs = '*',
+      complete = { workspace_names },
+      run = function(target)
+        notify_result(api().delete(target))
+      end,
+    },
+    {
+      name = 'stop',
+      label = 'Pause automatic workspace operations',
+      nargs = 0,
+      run = function()
+        api().stop()
+      end,
+    },
+    {
+      name = 'start',
+      label = 'Resume automatic workspace operations',
+      nargs = 0,
+      run = function()
+        api().start()
+      end,
+    },
+    {
+      name = 'info',
+      label = 'Inspect workspace state and saved records',
+      nargs = 0,
+      run = show_info,
+    },
+  }
 
-function M.register()
   return registry.create_group('WorkspaceTools', {
     default = 'menu',
     menu = {
