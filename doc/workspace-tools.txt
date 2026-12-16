@@ -206,6 +206,8 @@ Successful operations emit `User WorkspaceToolsSaved`,
 `User WorkspaceToolsRestored` and `User WorkspaceToolsDeleted` with
 `data.entry` metadata, `data.reason` and `data.sidecar(name)`. These events let
 plugins refresh or remove project-scoped state without registering a provider.
+Deleting a workspace removes its sidecar files after that event and the
+`post_delete` hooks have run, so listeners can still read them.
 
 Prefer a provider over `close_filetypes_on_save` for temporary UI. The filetype
 list remains as a legacy fallback that closes matching buffers and does not
@@ -334,7 +336,8 @@ SHA-256 of its canonical cwd and name. Session bytes are Base64-encoded
 because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
 Listing history reads metadata only; a session script is decoded when its
-workspace is restored.
+workspace is restored. Sidecar files written through `ctx.sidecar(name)` belong
+to their workspace and are removed with it.
 
 `last-exit.log` stores only the most recent unexpected skipped or failed exit
 save for diagnostics. It is not a workspace record and is removed after a

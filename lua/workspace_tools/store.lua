@@ -240,6 +240,19 @@ function M.delete(id)
   assert(vim.uv.fs_unlink(M.path(id)))
 end
 
+---Remove the sidecar files of a workspace ID, leaving other workspaces untouched.
+---@param id string 64-character lowercase SHA-256 hex digest.
+function M.delete_sidecars(id)
+  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+  local directory = M.directory()
+  local pattern = '^' .. id .. '%.([%w_.-]+)%.json$'
+  for name, kind in vim.fs.dir(directory) do
+    if kind == 'file' and name:match(pattern) then
+      pcall(vim.uv.fs_unlink, directory .. '/' .. name)
+    end
+  end
+end
+
 ---Build metadata from an entry, omitting its session script and adding derived display fields.
 ---@param entry workspace_tools.Entry
 ---@return workspace_tools.Metadata metadata

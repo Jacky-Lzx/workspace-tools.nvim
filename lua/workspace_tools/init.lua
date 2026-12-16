@@ -253,7 +253,12 @@ function M.delete(target)
       state.stopped = true
     end
     announce('Deleted', entry, 'manual_delete')
-    hooks('post_delete', entry, { reason = 'manual_delete' })
+    -- Listeners and hooks may still read sidecar state before it is removed.
+    local notified, hook_error = pcall(hooks, 'post_delete', entry, { reason = 'manual_delete' })
+    store.delete_sidecars(entry.id)
+    if not notified then
+      error(hook_error, 0)
+    end
     return store.metadata(entry)
   end)
 end
