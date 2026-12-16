@@ -185,8 +185,8 @@ restore it afterwards, and receive matching callbacks around session restore.
     -- Remove the provider when the owning plugin is unloaded.
     handle:remove()
 <
-A cancelled operation reports nothing: `save()` returns `nil` without an error and
-commands stay silent.
+A cancelled operation is not a failure: `save()` returns `nil` without an error,
+and the Ex command reports the cancellation at INFO level.
 
 `before_capture` and `before_restore` receive a context with `reason`, `entry`
 and, for after callbacks, `error`. A `before_save` callback may set

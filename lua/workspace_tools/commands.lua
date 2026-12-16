@@ -10,7 +10,7 @@ local function api()
 end
 
 local function notify_result(entry, err, level)
-  -- A cancelled operation returns neither an entry nor an error, and stays silent.
+  -- A cancelled operation returns neither an entry nor an error.
   if not entry and err then
     notify.send(err, level)
   end
@@ -58,7 +58,13 @@ function M.register(resolve_target)
       nargs = '*',
       complete = { workspace_names },
       run = function(name)
-        notify_result(api().save({ name = name }))
+        local entry, err, level = api().save({ name = name })
+        if not entry and not err then
+          -- A provider cancelled the save; say so without reporting a failure.
+          notify.send('Workspace save cancelled by a session provider', vim.log.levels.INFO)
+          return
+        end
+        notify_result(entry, err, level)
       end,
     },
     {
