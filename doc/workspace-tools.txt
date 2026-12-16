@@ -184,6 +184,9 @@ restore it afterwards, and receive matching callbacks around session restore.
     -- Remove the provider when the owning plugin is unloaded.
     handle:remove()
 <
+A cancelled operation reports nothing: `save()` returns `nil` without an error and
+commands stay silent.
+
 `before_capture` and `before_restore` receive a context with `reason`, `entry`
 and, for after callbacks, `error`. A `before_save` callback may set
 `ctx.cancelled = true` to skip the operation without reporting an error. `before_save` runs before the workspace cwd

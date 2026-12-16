@@ -160,6 +160,24 @@ assert(not store.read(store.id(project, 'cancelled')), 'cancelled save must not 
 same(events, { 'cancelling:before_save', 'cancelling:after_save' }, 'cancelled save teardown')
 cancelling:remove()
 
+-- A cancelled save stays silent through the Ex command.
+local notified = 0
+local original_notify = vim.notify
+vim.notify = function()
+  notified = notified + 1
+end
+local command_cancelling = workspace.register_session_provider({
+  name = 'command-cancelling',
+  before_save = function(ctx)
+    ctx.cancelled = true
+  end,
+})
+vim.cmd('WorkspaceTools save command cancelled')
+vim.notify = original_notify
+command_cancelling:remove()
+assert(notified == 0, 'a cancelled save must not notify')
+assert(not store.read(store.id(project, 'command cancelled')), 'a cancelled command must not write a bundle')
+
 -- A failed before callback still tears down providers that were already prepared.
 events = {}
 local probe = workspace.register_session_provider({

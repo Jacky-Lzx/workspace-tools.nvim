@@ -10,7 +10,8 @@ local function api()
 end
 
 local function notify_result(entry, err, level)
-  if not entry then
+  -- A cancelled operation returns neither an entry nor an error, and stays silent.
+  if not entry and err then
     notify.send(err, level)
   end
 end
