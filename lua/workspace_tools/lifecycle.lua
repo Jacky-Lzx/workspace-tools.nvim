@@ -133,6 +133,8 @@ end
 
 function M.enable(state, save, restore)
   generation = generation + 1
+  -- A crashed process leaves temporary files behind; clear the ones nobody owns.
+  pcall(store.clean_temporaries)
 
   local version = generation
   state.initialized = true

@@ -339,7 +339,9 @@ because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
 Listing history reads metadata only; a session script is decoded when its
 workspace is restored. A bundle written by a newer format is reported as an
-unsupported version rather than as a corrupt record. Sidecar files written through `ctx.sidecar(name)` belong
+unsupported version rather than as a corrupt record. Temporary files left by a
+crashed process are removed when the plugin starts; files owned by a running
+process are kept. Sidecar files written through `ctx.sidecar(name)` belong
 to their workspace and are removed with it.
 
 `last-exit.log` stores only the most recent unexpected skipped or failed exit

@@ -42,6 +42,20 @@ local function must(entry, err)
   assert(entry, err)
   return entry
 end
+
+-- Temporary files of dead processes are removed; those of live processes stay.
+store.prepare()
+local job = vim.fn.jobstart({ 'sh', '-c', 'exit 0' })
+local dead_pid = vim.fn.jobpid(job)
+vim.fn.jobwait({ job })
+local stale = store.directory() .. '/.tmp-' .. dead_pid .. '-1.vim'
+local live = store.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-1.vim'
+vim.fn.writefile({ '' }, stale)
+vim.fn.writefile({ '' }, live)
+assert(store.clean_temporaries() == 1, 'a stale temporary file was not removed')
+assert(vim.fn.filereadable(stale) == 0, 'a stale temporary file survived')
+assert(vim.fn.filereadable(live) == 1, 'a live temporary file was removed')
+vim.fn.delete(live)
 local function notification(command)
   local notifications, notify = {}, vim.notify
   vim.notify = function(message, level, opts)
