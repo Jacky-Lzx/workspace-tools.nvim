@@ -91,6 +91,11 @@ assert(info.message == 'workspace-tools.nvim: ' .. info.opts.body)
 local absent, message, level = workspace.restore({ id = store.id(a, 'deleted') })
 assert(not absent and level == vim.log.levels.WARN and message:find('with ID', 1, true))
 
+-- An ID-shaped target that matches nothing is reported as an ID, not as a name.
+local absent_id, id_message, id_level = workspace.restore(string.rep('f', 64))
+assert(not absent_id and id_level == vim.log.levels.WARN)
+assert(id_message:find('with ID or name', 1, true), id_message)
+
 vim.cmd.edit(vim.fn.fnameescape(a .. '/one.txt'))
 vim.wo.foldmethod = 'manual'
 vim.cmd('2,4fold')

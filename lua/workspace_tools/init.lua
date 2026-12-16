@@ -108,15 +108,25 @@ local function resolve(target, missing_hint)
   if type(target) == 'table' then
     return found(store.read(target.id), 'with ID ' .. notify.code(target.id))
   end
-  if type(target) == 'string' and #target == 64 and target:match('^[a-f0-9]+$') then
+  -- A target shaped like an ID may still be a workspace name, so it falls back
+  -- to a name lookup before it is reported as missing.
+  local id_shaped = type(target) == 'string' and #target == 64 and target:match('^[a-f0-9]+$')
+  if id_shaped then
     local entry = store.read(target)
     if entry then
       return entry
     end
   end
   local cwd, name = current(target)
+  local entry = store.read(store.id(cwd, name))
+  if entry then
+    return entry
+  end
+  if id_shaped then
+    return found(nil, 'with ID or name ' .. notify.code(target))
+  end
   local description = (name ~= '' and ('named ' .. notify.code(name) .. ' ') or '') .. 'for ' .. notify.code(cwd)
-  return found(store.read(store.id(cwd, name)), description)
+  return found(nil, description)
 end
 
 ---@param ctx workspace_tools.SessionContext
