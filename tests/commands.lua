@@ -18,7 +18,15 @@ vim.cmd('WorkspaceTools')
 assert(user_command_runs == 1, 'setup replaced an existing command')
 api.nvim_del_user_command('WorkspaceTools')
 
+local ready = 0
+api.nvim_create_autocmd('User', {
+  pattern = 'WorkspaceToolsReady',
+  callback = function()
+    ready = ready + 1
+  end,
+})
 workspace.setup({ auto_save = false })
+assert(ready == 1, 'the first setup must announce readiness')
 local commands = api.nvim_get_commands({})
 assert(commands.WorkspaceTools)
 for _, name in ipairs({ 'Save', 'Restore', 'Search', 'Last', 'Delete', 'Stop', 'Start', 'Info' }) do
@@ -26,6 +34,7 @@ for _, name in ipairs({ 'Save', 'Restore', 'Search', 'Last', 'Delete', 'Stop', '
 end
 workspace.setup({ auto_save = false })
 assert(vim.deep_equal(api.nvim_get_commands({}).WorkspaceTools, commands.WorkspaceTools))
+assert(ready == 1, 'an unchanged setup must not announce readiness again')
 assert(not package.loaded['selection_tools.command_menu'], 'startup loaded the optional command menu')
 
 local candidates = vim.fn.getcompletion('WorkspaceTools ', 'cmdline')

@@ -200,7 +200,9 @@ down. After-callback errors are reported without hiding the primary failure.
 buffer guard and old-buffer cleanup. `ctx.sidecar(name)` returns a private
 workspace-scoped path for plugin state, such as task definitions. When
 workspace-tools is loaded lazily, integrations can wait for
-`User WorkspaceToolsReady` before registering.
+`User WorkspaceToolsReady` before registering. It is emitted for the first
+`setup()` and whenever the configuration changes; repeating `setup()` with
+identical options does not announce it again.
 
 Successful operations emit `User WorkspaceToolsSaved`,
 `User WorkspaceToolsRestored` and `User WorkspaceToolsDeleted` with

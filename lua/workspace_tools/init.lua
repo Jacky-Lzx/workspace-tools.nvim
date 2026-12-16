@@ -284,6 +284,7 @@ function M.search(opts)
 end
 
 function M.setup(opts)
+  local previous = state.configured and config:get() or nil
   config:configure(opts, function()
     if not unregister_commands then
       unregister_commands = require('workspace_tools.commands').register(function(target, missing_hint)
@@ -291,9 +292,14 @@ function M.setup(opts)
       end)
     end
   end)
+  -- Lazily loaded integrations register on readiness, so announce it only for a
+  -- first configuration or a changed one instead of on every repeated setup.
+  local changed = previous == nil or not vim.deep_equal(previous, config:get())
   state.configured, state.released = true, false
   lifecycle.enable(state, save, restore)
-  pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'WorkspaceToolsReady' })
+  if changed then
+    pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'WorkspaceToolsReady' })
+  end
   return M
 end
 

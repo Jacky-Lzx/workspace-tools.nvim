@@ -304,7 +304,7 @@ for _, handle in ipairs(handles) do
   vim.api.nvim_del_autocmd(handle)
 end
 
--- Setup emits a ready event so lazily loaded integrations can register.
+-- Setup announces readiness for a first or changed configuration only.
 local ready = 0
 local ready_autocmd = vim.api.nvim_create_autocmd('User', {
   pattern = 'WorkspaceToolsReady',
@@ -313,7 +313,9 @@ local ready_autocmd = vim.api.nvim_create_autocmd('User', {
   end,
 })
 workspace.setup({ directory = temp .. '/state', auto_save = false })
-assert(ready == 1, 'setup must emit WorkspaceToolsReady')
+assert(ready == 0, 'an unchanged setup must not announce readiness again')
+workspace.setup({ directory = temp .. '/state', auto_save = false, suppressed_dirs = {} })
+assert(ready == 1, 'a changed setup must announce readiness')
 vim.api.nvim_del_autocmd(ready_autocmd)
 
 print('PASS session providers: lifecycle, ordering, teardown on failure and validation')
