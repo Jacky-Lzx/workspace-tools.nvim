@@ -238,6 +238,31 @@ local bad_id = string.rep('a', 64)
 store.write_file(store.path(bad_id), '{broken')
 local list, errors = workspace.list()
 assert(#list == 3 and #errors == 1)
+
+-- An unknown bundle version is reported as unsupported rather than as corruption.
+local future_id = string.rep('b', 64)
+store.write_file(
+  store.path(future_id),
+  vim.json.encode({
+    version = 2,
+    id = future_id,
+    cwd = a,
+    name = 'future',
+    files = {},
+    session = '',
+    session_encoding = 'base64',
+    created_at = 1,
+    updated_at = 1,
+    accessed_at = 1,
+  })
+)
+list, errors = workspace.list()
+assert(#list == 3 and #errors == 2, vim.inspect(errors))
+local unsupported = false
+for _, err in ipairs(errors) do
+  unsupported = unsupported or err:find('unsupported workspace bundle version 2', 1, true) ~= nil
+end
+assert(unsupported, vim.inspect(errors))
 must(workspace.restore(saved))
 
 local missing = {

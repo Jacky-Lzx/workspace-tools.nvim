@@ -336,7 +336,8 @@ SHA-256 of its canonical cwd and name. Session bytes are Base64-encoded
 because native `:mksession` output can include non-UTF-8 byte quoting. Atomic
 rename replaces complete records; there is no shared history index to corrupt.
 Listing history reads metadata only; a session script is decoded when its
-workspace is restored. Sidecar files written through `ctx.sidecar(name)` belong
+workspace is restored. A bundle written by a newer format is reported as an
+unsupported version rather than as a corrupt record. Sidecar files written through `ctx.sidecar(name)` belong
 to their workspace and are removed with it.
 
 `last-exit.log` stores only the most recent unexpected skipped or failed exit

@@ -184,10 +184,10 @@ local function load(id)
   end
 
   local entry = vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
+  assert(type(entry) == 'table' and entry.version ~= nil, 'invalid workspace bundle: ' .. path)
+  assert(entry.version == 1, 'unsupported workspace bundle version ' .. tostring(entry.version) .. ': ' .. path)
   assert(
-    type(entry) == 'table'
-      and entry.version == 1
-      and entry.id == id
+    entry.id == id
       and type(entry.cwd) == 'string'
       and type(entry.name) == 'string'
       and M.id(entry.cwd, entry.name) == id
