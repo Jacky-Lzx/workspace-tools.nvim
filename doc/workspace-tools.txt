@@ -354,7 +354,8 @@ output. For task persistence, see |workspace-tools-integrations|.
 
 Native restoration is not transactional: if sourcing fails, partial window and
 buffer changes may remain. Automatic saving is then blocked. On success old
-hidden regular file buffers absent from the target workspace are removed.
+hidden regular file buffers absent from the target workspace are removed; a
+cleanup step that fails is reported as a warning without failing the restore.
 Saved options such as 'foldexpr' still require their owning config/plugin.
 
 Use `:checkhealth workspace_tools` to inspect corrupt records, blocked or

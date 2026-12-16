@@ -103,13 +103,26 @@ function M.restore(entry, ctx)
       error(err, 0)
     end
     -- Native sessions retain old hidden buffers; remove those belonging to the old workspace.
+    -- A cleanup step that fails must not turn a restored session into a failed restore.
+    local cleanup_errors = {}
     for _, buf in ipairs(previous) do
-      if vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].modified then
-        local path = store.normalize(vim.api.nvim_buf_get_name(buf))
-        if not keep[path] and #vim.fn.win_findbuf(buf) == 0 and not providers.owns_buffer(buf) then
-          vim.api.nvim_buf_delete(buf, { force = false })
+      local cleaned, cleanup_error = pcall(function()
+        if vim.api.nvim_buf_is_valid(buf) and not vim.bo[buf].modified then
+          local path = store.normalize(vim.api.nvim_buf_get_name(buf))
+          if not keep[path] and #vim.fn.win_findbuf(buf) == 0 and not providers.owns_buffer(buf) then
+            vim.api.nvim_buf_delete(buf, { force = false })
+          end
         end
+      end)
+      if not cleaned then
+        cleanup_errors[#cleanup_errors + 1] = tostring(cleanup_error)
       end
+    end
+    if #cleanup_errors > 0 then
+      require('workspace_tools.notify').send(
+        'Could not close every buffer from the previous workspace: ' .. table.concat(cleanup_errors, '; '),
+        vim.log.levels.WARN
+      )
     end
   end)
 end

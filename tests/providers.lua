@@ -250,6 +250,24 @@ assert(not entry and err, 'broken session must fail')
 assert(restored_state and restored_state.state.phase == 'restore' and restored_state.error, 'after_restore must run')
 restore_probe:remove()
 
+-- A failing cleanup step must not turn a restored session into a failed restore.
+vim.api.nvim_set_current_dir(project)
+vim.cmd('split ' .. vim.fn.fnameescape(project .. '/stale.txt'))
+local stale = vim.api.nvim_get_current_buf()
+vim.cmd('close')
+assert(vim.api.nvim_buf_is_valid(stale) and #vim.fn.win_findbuf(stale) == 0, 'stale buffer must stay hidden')
+local exploding = workspace.register_session_provider({
+  name = 'exploding-owns-buffer',
+  owns_buffer = function()
+    error('owns_buffer exploded')
+  end,
+})
+local cleaned, cleanup_error = workspace.restore(saved)
+exploding:remove()
+assert(cleaned, cleanup_error)
+assert(not workspace.status().blocked, 'a cleanup failure must not block automatic saving')
+assert(vim.api.nvim_buf_is_valid(stale), 'a failed cleanup step must leave its buffer alone')
+
 -- Duplicate provider names and malformed callbacks are rejected.
 local duplicate = workspace.register_session_provider({ name = 'duplicate' })
 local ok = pcall(workspace.register_session_provider, { name = 'duplicate' })
