@@ -173,10 +173,10 @@ function M.write(entry)
   assert(written, err)
 end
 
----Load a bundle and validate its contents.
+---Load and validate a bundle, leaving its session script encoded.
 ---@param id string 64-character lowercase SHA-256 hex digest.
----@return workspace_tools.Entry? entry `nil` when no bundle exists; invalid bundles raise.
-function M.read(id)
+---@return workspace_tools.StoredEntry? entry `nil` when no bundle exists; invalid bundles raise.
+local function load(id)
   local path = M.path(id)
   if vim.fn.filereadable(path) == 0 then
     return nil
@@ -203,10 +203,34 @@ function M.read(id)
     assert(type(path_) == 'string', 'invalid workspace file list')
   end
 
+  return entry
+end
+
+---Load a bundle and validate its contents.
+---@param id string 64-character lowercase SHA-256 hex digest.
+---@return workspace_tools.Entry? entry `nil` when no bundle exists; invalid bundles raise.
+function M.read(id)
+  local entry = load(id)
+  if not entry then
+    return nil
+  end
+
   entry.session = vim.base64.decode(entry.session)
   entry.session_encoding = nil
 
   return entry
+end
+
+---Load bundle metadata without decoding its session script.
+---@param id string 64-character lowercase SHA-256 hex digest.
+---@return workspace_tools.Metadata? metadata `nil` when no bundle exists; invalid bundles raise.
+function M.read_metadata(id)
+  local entry = load(id)
+  if not entry then
+    return nil
+  end
+
+  return M.metadata(entry)
 end
 
 ---Remove the bundle for a workspace ID.
@@ -248,11 +272,11 @@ function M.list()
   for name, kind in vim.fs.dir(M.directory()) do
     local id = name:match('^([a-f0-9]+)%.json$')
     if kind == 'file' and id and #id == 64 then
-      local ok, entry = pcall(M.read, id)
-      if ok and entry then
-        items[#items + 1] = M.metadata(entry)
+      local ok, metadata = pcall(M.read_metadata, id)
+      if ok and metadata then
+        items[#items + 1] = metadata
       elseif not ok then
-        errors[#errors + 1] = tostring(entry)
+        errors[#errors + 1] = tostring(metadata)
       end
     end
   end

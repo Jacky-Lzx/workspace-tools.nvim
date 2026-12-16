@@ -100,6 +100,11 @@ vim.cmd('tabnew ' .. vim.fn.fnameescape(a .. '/one.txt'))
 local options = vim.o.sessionoptions
 local saved = must(workspace.save())
 assert(saved.name == '' and #saved.files == 2 and not saved.session)
+
+-- History reads stored metadata without decoding the session script.
+local listed = assert(store.read_metadata(saved.id))
+assert(listed.session == nil, 'metadata must not carry the session script')
+assert(vim.deep_equal(listed, saved), 'stored metadata differs from the saved metadata')
 assert(vim.o.sessionoptions == options, 'save mutated global sessionoptions')
 assert(store.read(saved.id).session:find('tabnew', 1, true))
 assert(vim.fn.getfperm(store.path(saved.id)) == 'rw-------', 'bundle is not private')
