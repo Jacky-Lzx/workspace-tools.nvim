@@ -138,11 +138,15 @@ local function attach(ctx, entry)
   end
 end
 
-local function announce(event, entry, reason)
+---@param event string
+---@param entry table
+---@param reason workspace_tools.OperationReason
+---@param metadata? table Metadata already built for this entry, such as ctx.entry.
+local function announce(event, entry, reason, metadata)
   pcall(vim.api.nvim_exec_autocmds, 'User', {
     pattern = 'WorkspaceTools' .. event,
     data = {
-      entry = store.metadata(entry),
+      entry = metadata or store.metadata(entry),
       reason = reason,
       sidecar = function(name)
         return store.sidecar(entry.id, name)
@@ -180,7 +184,7 @@ local function save(opts, reason)
       state.active, state.blocked, state.explicit = store.metadata(entry), false, true
       state.last_skip_reason, state.last_error = nil, nil
       pcall(store.clear_diagnostic)
-      announce('Saved', entry, reason)
+      announce('Saved', entry, reason, ctx.entry)
       hooks('post_save', entry, ctx)
       return store.metadata(entry)
     end)
@@ -209,7 +213,7 @@ local function restore(target, reason)
     store.write(entry)
     state.active, state.explicit = store.metadata(entry), true
     attach(ctx, entry)
-    announce('Restored', entry, reason)
+    announce('Restored', entry, reason, ctx.entry)
     hooks('post_restore', entry, ctx)
     state.blocked = false
     if state.last_skip_reason == 'blocked' then
@@ -262,14 +266,15 @@ function M.delete(target)
     elseif store.normalize(vim.fn.getcwd()) == entry.cwd and entry.name == '' then
       state.stopped = true
     end
-    announce('Deleted', entry, 'manual_delete')
+    local metadata = store.metadata(entry)
+    announce('Deleted', entry, 'manual_delete', metadata)
     -- Listeners and hooks may still read sidecar state before it is removed.
     local notified, hook_error = pcall(hooks, 'post_delete', entry, { reason = 'manual_delete' })
     store.delete_sidecars(entry.id)
     if not notified then
       error(hook_error, 0)
     end
-    return store.metadata(entry)
+    return vim.deepcopy(metadata)
   end)
 end
 
