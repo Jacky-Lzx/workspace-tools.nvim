@@ -66,9 +66,26 @@ local function last_window()
   return ordinary == 1
 end
 
+-- Expected skips stay in status() only; persisting them would leave a diagnostic
+-- for the next session after every ordinary exit.
+local expected_skips = {
+  auto_save_disabled = true,
+  file_arguments = true,
+  no_files = true,
+  no_ui = true,
+  stdin = true,
+  stopped = true,
+  suppressed_directory = true,
+}
+
 -- Exit saves are shared by QuitPre and VimLeavePre. QuitPre runs before the
 -- modified-buffer check, so a blocked :qa still records the current layout.
 local function record_exit_diagnostic(reason, err)
+  if reason and expected_skips[reason] then
+    -- The latest exit was uneventful, so an older record no longer describes it.
+    pcall(store.clear_diagnostic)
+    return
+  end
   pcall(store.write_diagnostic, {
     time = now(),
     cwd = store.normalize(vim.fn.getcwd()),

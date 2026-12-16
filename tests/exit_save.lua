@@ -62,8 +62,7 @@ next_attempt()
 workspace.stop()
 exec('VimLeavePre')
 assert(status().last_skip_reason == 'stopped', status().last_skip_reason)
-local diagnostic = assert(store.read_diagnostic())
-assert(diagnostic.reason == 'stopped', vim.inspect(diagnostic))
+assert(store.read_diagnostic() == nil, 'an expected skip must not be persisted')
 workspace.start()
 
 next_attempt()
@@ -104,6 +103,7 @@ local cancelling = workspace.register_session_provider({
 })
 exec('VimLeavePre')
 assert(status().last_skip_reason == 'cancelled', status().last_skip_reason)
+assert(store.read_diagnostic().reason == 'cancelled', 'a cancelled save must be persisted')
 cancelling:remove()
 
 -- A capture failure is retained and notified; a successful manual save clears it.
@@ -113,7 +113,7 @@ local before_notifications = #notifications
 exec('VimLeavePre')
 assert(status().last_error and status().last_error ~= '', 'capture failure was not retained')
 assert(#notifications == before_notifications + 1, 'capture failure was not notified')
-diagnostic = assert(store.read_diagnostic())
+local diagnostic = assert(store.read_diagnostic())
 assert(diagnostic.error == status().last_error, vim.inspect(diagnostic))
 workspace.setup({ directory = temp .. '/state', auto_save = true })
 assert(workspace.save())
