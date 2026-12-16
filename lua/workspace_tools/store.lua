@@ -29,6 +29,7 @@ local M = {}
 ---@field created_at number Fractional Unix timestamp of creation.
 ---@field updated_at number Fractional Unix timestamp of the last save.
 ---@field accessed_at number Fractional Unix timestamp of the last save or restore.
+---@field last_used_at number Most recent of `updated_at` and `accessed_at`; the history sort key.
 ---@field missing boolean `true` when `cwd` no longer exists.
 ---@field search string Precomputed fuzzy-search text: the name, then `cwd`.
 
@@ -253,6 +254,7 @@ function M.metadata(entry)
     created_at = entry.created_at,
     updated_at = entry.updated_at,
     accessed_at = entry.accessed_at,
+    last_used_at = math.max(entry.updated_at, entry.accessed_at),
     missing = vim.fn.isdirectory(entry.cwd) == 0,
     search = (entry.name == '' and '' or entry.name .. ' ') .. entry.cwd,
   }
@@ -282,12 +284,11 @@ function M.list()
   end
 
   table.sort(items, function(a, b)
-    local at, bt = math.max(a.accessed_at, a.updated_at), math.max(b.accessed_at, b.updated_at)
-    if at == bt then
+    if a.last_used_at == b.last_used_at then
       return a.id < b.id
     end
 
-    return at > bt
+    return a.last_used_at > b.last_used_at
   end)
 
   return items, errors

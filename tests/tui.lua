@@ -68,7 +68,7 @@ local function assert_visible_timestamps()
       screen = screen .. vim.fn.screenstring(position.row, column)
     end
     local line = vim.api.nvim_buf_get_lines(picker.list_buf, row - 1, row, false)[1]
-    local date = os.date('%Y-%m-%d %H:%M', picker.matches[index].item.updated_at)
+    local date = os.date('%Y-%m-%d %H:%M', picker.matches[index].item.last_used_at)
     assert(screen:find(date, 1, true), 'workspace timestamp is truncated: ' .. screen)
     assert(vim.fn.strdisplaywidth(line) <= vim.api.nvim_win_get_width(picker.list_win))
   end

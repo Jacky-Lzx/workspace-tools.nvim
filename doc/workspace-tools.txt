@@ -140,8 +140,9 @@ level is returned. Commands and picker restoration use the returned level.
 `delete()` does not confirm; the Ex command provides confirmation.
 `list()` returns metadata and a list of corrupt-record errors. Corrupt records
 do not hide valid history. Metadata includes `id`, `name`, `cwd`, `files`,
-`created_at`, `updated_at`, `accessed_at`, `missing` and `search`. Timestamps
-are fractional seconds. `status()` returns a copy of lifecycle state,
+`created_at`, `updated_at`, `accessed_at`, `last_used_at`, `missing` and `search`.
+Timestamps are fractional seconds. History is ordered by `last_used_at`, the most
+recent of `updated_at` and `accessed_at`, which the pickers also display. `status()` returns a copy of lifecycle state,
 including `active`, `stopped`, `blocked`, `last_skip_reason` and `last_error`.
 Plugins that own special windows
 can call `register_session_provider()`; see |workspace-tools-providers|.
