@@ -12,6 +12,8 @@ local lifecycle = require('workspace_tools.lifecycle')
 local unregister_commands
 local state = {
   initialized = false,
+  configured = false,
+  released = false,
   busy = false,
   blocked = false,
   stopped = false,
@@ -58,10 +60,17 @@ local function operation_result(ok, value)
   return nil, tostring(value)
 end
 
-local function operation(callback, restoring)
-  if not state.initialized then
-    M.setup()
+-- Manual operations work before setup, but never resume automation that disable()
+-- or dispose() released, and never reset a retained configuration.
+local function ensure_configured()
+  if state.configured or state.released then
+    return
   end
+  M.setup()
+end
+
+local function operation(callback, restoring)
+  ensure_configured()
   if state.busy then
     return nil, 'workspace operation already in progress'
   end
@@ -265,9 +274,7 @@ function M.status()
 end
 
 function M.search(opts)
-  if not state.initialized then
-    M.setup()
-  end
+  ensure_configured()
   return require('workspace_tools.picker').open(opts or {})
 end
 
@@ -279,6 +286,7 @@ function M.setup(opts)
       end)
     end
   end)
+  state.configured, state.released = true, false
   lifecycle.enable(state, save, restore)
   pcall(vim.api.nvim_exec_autocmds, 'User', { pattern = 'WorkspaceToolsReady' })
   return M
@@ -287,6 +295,7 @@ end
 -- Pause automatic save/restore; existing editor buffers and saved sessions stay owned by the user.
 function M.disable()
   lifecycle.disable(state)
+  state.released = true
 end
 
 function M.enable()
@@ -305,6 +314,8 @@ function M.dispose()
 
   state = {
     initialized = false,
+    configured = false,
+    released = true,
     busy = false,
     blocked = false,
     stopped = false,

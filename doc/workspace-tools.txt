@@ -54,6 +54,10 @@ keeps |:WorkspaceTools| available. `enable()` resumes with retained options.
 tracking, and preserves saved records and source buffers. Disposal is safe to
 repeat. Call `setup()` to register the command again.
 
+Manual operations never undo `disable()` or `dispose()`: they use the current
+configuration as-is and leave automatic operations off. Before any `setup()`,
+a manual operation applies the defaults, including automatic saving.
+
 ==============================================================================
 COMMANDS                                            *workspace-tools-commands*
 
@@ -366,8 +370,8 @@ the block. Native session restoration is not transactional: windows opened
 before an error can remain. Saved sessions do not contain unsaved text or
 restart processes.
 
-Automatic operations require setup. Saving skips headless/stdin/explicit-file
-starts, empty ordinary-file sets and exactly matched suppressed directories. A
+Automatic operations require setup; a manual operation before any `setup()`
+applies the defaults. Saving skips headless/stdin/explicit-file starts, empty ordinary-file sets and exactly matched suppressed directories. A
 single directory argument permits automatic operations. Manual save/restore
 allows later exit saving. `auto_restore` restores only the current directory's
 default workspace, including setup after |VimEnter|, and does not watch

@@ -106,6 +106,22 @@ end
 vim.cmd('WorkspaceTools menu')
 assert(not workspace.status().initialized, 'inspecting resumed automatic operations')
 
+-- Manual operations keep released automation off and retain the configuration.
+local configured = config:get()
+local notify = vim.notify
+vim.notify = function() end
+vim.api.nvim_set_current_dir(project)
+local after_disable = assert(workspace.save({ name = 'after-disable' }))
+assert(not workspace.status().initialized, 'manual save resumed automatic operations')
+assert(vim.deep_equal(config:get(), configured), 'manual save reset the configuration')
+assert(vim.fn.exists('#WorkspaceTools') == 0, 'manual save recreated handlers')
+workspace.search({ picker = function() end })
+assert(not workspace.status().initialized, 'manual search resumed automatic operations')
+assert(workspace.delete({ id = after_disable.id }))
+assert(not workspace.status().initialized, 'manual delete resumed automatic operations')
+assert(vim.deep_equal(config:get(), configured), 'manual delete reset the configuration')
+vim.notify = notify
+
 api.nvim_create_user_command('WorkspaceTools', function()
   user_command_runs = user_command_runs + 1
 end, { force = true })
