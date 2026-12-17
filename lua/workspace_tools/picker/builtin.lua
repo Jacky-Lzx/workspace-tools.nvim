@@ -1,4 +1,5 @@
 local float = require('base_tools.float')
+
 local M = {}
 local active
 
@@ -6,7 +7,9 @@ function M.open(items, opts, on_choice)
   if active then
     active.close()
   end
+
   local origin = vim.api.nvim_get_current_win()
+
   local function geometry()
     local width = math.max(1, math.min(100, vim.o.columns - 4))
     local height = math.max(1, math.min(14, vim.o.lines - 8))
@@ -15,6 +18,7 @@ function M.open(items, opts, on_choice)
       math.max(0, math.floor((vim.o.lines - height - 6) / 2)),
       math.max(0, math.floor((vim.o.columns - width - 2) / 2))
   end
+
   local width, height, row, col = geometry()
   local results_float = float.open({
     buf_options = { filetype = 'workspace-tools' },
@@ -29,6 +33,7 @@ function M.open(items, opts, on_choice)
       border = 'rounded',
     },
   })
+
   local ok, input_float = pcall(float.open, {
     enter = true,
     buf_options = { filetype = 'workspace-tools' },
@@ -45,37 +50,48 @@ function M.open(items, opts, on_choice)
       title_pos = 'center',
     },
   })
+
   if not ok then
     results_float:close()
     error(input_float, 0)
   end
+
   local input, input_win = input_float.buf, input_float.win
   local list, results_win = results_float.buf, results_float.win
   local filtered, selected, closed = {}, 1, false
   local group = vim.api.nvim_create_augroup('WorkspaceToolsPicker', { clear = true })
   local handle = { input = input, list = list, input_win = input_win, results_win = results_win }
+
   local function close()
     if closed then
       return
     end
+
     closed = true
+
     vim.api.nvim_del_augroup_by_id(group)
     vim.cmd('stopinsert')
     input_float:close()
     results_float:close()
+
     if vim.api.nvim_win_is_valid(origin) then
       vim.api.nvim_set_current_win(origin)
     end
+
     if active == handle then
       active = nil
     end
   end
+
   handle.close = close
+
   active = handle
+
   local function render()
     local query = vim.api.nvim_buf_get_lines(input, 0, 1, false)[1] or ''
     filtered = query == '' and items or vim.fn.matchfuzzy(items, query, { key = 'search' })
     selected = math.max(1, math.min(selected, #filtered))
+
     local lines = {}
     for _, item in ipairs(filtered) do
       lines[#lines + 1] = opts.format_item(item)
@@ -83,43 +99,52 @@ function M.open(items, opts, on_choice)
     if #lines == 0 then
       lines = { 'No matching workspaces' }
     end
+
     vim.bo[list].modifiable = true
     vim.api.nvim_buf_set_lines(list, 0, -1, false, lines)
     vim.bo[list].modifiable = false
     vim.api.nvim_win_set_cursor(results_win, { selected, 0 })
   end
+
   local function move(delta)
     if #filtered > 0 then
       selected = ((selected - 1 + delta) % #filtered) + 1
       vim.api.nvim_win_set_cursor(results_win, { selected, 0 })
     end
   end
+
   local function confirm()
     local item = filtered[selected]
     if not item then
       return
     end
+
     close()
     vim.schedule(function()
       on_choice(item)
     end)
   end
+
   for _, key in ipairs({ '<CR>' }) do
     vim.keymap.set({ 'i', 'n' }, key, confirm, { buffer = input, nowait = true, desc = 'Restore selected workspace' })
   end
+
   for _, key in ipairs({ '<Esc>', '<C-c>' }) do
     vim.keymap.set({ 'i', 'n' }, key, close, { buffer = input, nowait = true, desc = 'Close workspace picker' })
   end
+
   for _, key in ipairs({ '<C-n>', '<Down>' }) do
     vim.keymap.set({ 'i', 'n' }, key, function()
       move(1)
     end, { buffer = input, desc = 'Next workspace' })
   end
+
   for _, key in ipairs({ '<C-p>', '<Up>' }) do
     vim.keymap.set({ 'i', 'n' }, key, function()
       move(-1)
     end, { buffer = input, desc = 'Previous workspace' })
   end
+
   vim.api.nvim_create_autocmd({ 'TextChangedI', 'TextChanged' }, { group = group, buffer = input, callback = render })
   vim.api.nvim_create_autocmd('VimResized', {
     group = group,
@@ -129,6 +154,7 @@ function M.open(items, opts, on_choice)
       results_float:update({ relative = 'editor', row = r + 3, col = c, width = w, height = h })
     end,
   })
+
   vim.api.nvim_create_autocmd('WinClosed', {
     group = group,
     callback = function(args)
@@ -137,6 +163,7 @@ function M.open(items, opts, on_choice)
       end
     end,
   })
+
   vim.api.nvim_buf_set_lines(input, 0, -1, false, { opts.query or '' })
   render()
   vim.api.nvim_win_set_cursor(input_win, { 1, #(opts.query or '') })

@@ -1,4 +1,5 @@
 local M = {}
+
 local notify = require('workspace_tools.notify')
 
 local function label(item)
@@ -26,10 +27,12 @@ function M.open(opts)
       vim.log.levels.WARN
     )
   end
+
   if #items == 0 then
     notify.send('No saved workspaces. Use `:WorkspaceTools save` to create one.', vim.log.levels.INFO)
     return
   end
+
   local picker = opts.picker or require('workspace_tools.config'):get('picker')
   if type(picker) == 'function' then
     if opts.query and opts.query ~= '' then
@@ -37,16 +40,17 @@ function M.open(opts)
     end
     return picker(items, { prompt = 'Workspaces', format_item = label }, choose)
   end
+
   if picker == 'auto' or picker == 'selection' then
     local ok, selection = pcall(require, 'selection_tools')
     if ok then
       if opts.query and opts.query ~= '' then
         items = vim.fn.matchfuzzy(items, opts.query, { key = 'search' })
       end
+
       local C = require('selection_tools.components')
       return selection.select(items, {
         prompt = 'Workspaces',
-        format_item = label,
         components = {
           C.text({
             get = function(item)
@@ -63,8 +67,10 @@ function M.open(opts)
         },
       }, choose)
     end
+
     assert(picker ~= 'selection', 'selection-tools.nvim is unavailable')
   end
+
   return require('workspace_tools.picker.builtin').open(items, { query = opts.query, format_item = label }, choose)
 end
 

@@ -1,6 +1,6 @@
 local M = {}
 local file = require('base_tools.file')
-local providers = require('workspace_tools.session_providers')
+local providers = require('workspace_tools.session.providers')
 
 providers.register({
   name = 'workspace-tools.close-filetypes',
@@ -62,11 +62,13 @@ function M.capture(ctx)
       assert(data, read_err)
       return data
     end)
+
     vim.o.sessionoptions, vim.v.this_session = sessionoptions, current_session
     vim.uv.fs_unlink(temp)
     if not ok then
       error(result, 0)
     end
+
     return result
   end)
 end
@@ -75,6 +77,7 @@ end
 ---@param ctx workspace_tools.SessionContext
 function M.restore(entry, ctx)
   ctx = ctx or { entry = require('workspace_tools.store').metadata(entry) }
+
   return providers.run('restore', ctx, function()
     local store = require('workspace_tools.store')
     local temp = store.temporary('.vim')
@@ -82,11 +85,13 @@ function M.restore(entry, ctx)
     for _, path in ipairs(entry.files) do
       keep[path] = true
     end
+
     for _, buf in ipairs(vim.api.nvim_list_bufs()) do
       if vim.bo[buf].buftype == '' and vim.api.nvim_buf_get_name(buf) ~= '' then
         previous[#previous + 1] = buf
       end
     end
+
     local hidden, current_session = vim.o.hidden, vim.v.this_session
     local ok, err = pcall(function()
       store.write_file(temp, entry.session)
@@ -94,6 +99,7 @@ function M.restore(entry, ctx)
       vim.api.nvim_set_current_dir(entry.cwd)
       vim.cmd('silent source ' .. vim.fn.fnameescape(temp))
     end)
+
     vim.o.hidden = hidden
     -- The bundle, rather than a permanent executable .vim file, owns the session.
     vim.v.this_session = current_session
@@ -102,6 +108,7 @@ function M.restore(entry, ctx)
     if not ok then
       error(err, 0)
     end
+
     -- Native sessions retain old hidden buffers; remove those belonging to the old workspace.
     -- A cleanup step that fails must not turn a restored session into a failed restore.
     local cleanup_errors = {}
@@ -114,10 +121,12 @@ function M.restore(entry, ctx)
           end
         end
       end)
+
       if not cleaned then
         cleanup_errors[#cleanup_errors + 1] = tostring(cleanup_error)
       end
     end
+
     if #cleanup_errors > 0 then
       require('workspace_tools.notify').send(
         'Could not close every buffer from the previous workspace: ' .. table.concat(cleanup_errors, '; '),

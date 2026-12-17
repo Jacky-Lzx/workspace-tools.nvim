@@ -62,18 +62,22 @@ function M.register(provider)
     provider.owns_buffer == nil or type(provider.owns_buffer) == 'function',
     'session provider owns_buffer must be a function'
   )
+
   for _, phase in ipairs(phases) do
     for _, side in ipairs({ 'before', 'after' }) do
       local key = side .. '_' .. phase
       assert(provider[key] == nil or type(provider[key]) == 'function', key .. ' must be a function')
     end
   end
+
   for _, existing in ipairs(registered) do
     assert(existing.name ~= provider.name, 'duplicate session provider: ' .. provider.name)
   end
 
   registered[#registered + 1] = provider
+
   local handle = {}
+
   function handle:remove()
     for index, candidate in ipairs(registered) do
       if candidate == provider then
@@ -82,6 +86,7 @@ function M.register(provider)
       end
     end
   end
+
   return handle
 end
 
@@ -97,14 +102,17 @@ function M.run(phase, ctx, action)
       if callback then
         ready[#ready + 1] = { provider = item.provider, state = callback(ctx) }
       end
+
       if ctx.cancelled then
         break
       end
     end
+
     if ctx.cancelled then
       assert(phase == 'save', 'only before_save may cancel an operation')
       return nil
     end
+
     return action()
   end)
 
@@ -113,6 +121,7 @@ function M.run(phase, ctx, action)
   else
     ctx.error = error_text(result)
   end
+
   local teardown_errors = {}
   for index = #ready, 1, -1 do
     local item = ready[index]
@@ -131,6 +140,7 @@ function M.run(phase, ctx, action)
   if #teardown_errors > 0 then
     error(table.concat(teardown_errors, '\n'), 0)
   end
+
   return result
 end
 

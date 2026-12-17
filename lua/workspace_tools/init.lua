@@ -6,9 +6,10 @@ local M = {}
 local config = require('workspace_tools.config')
 local store = require('workspace_tools.store')
 local session = require('workspace_tools.session')
-local session_providers = require('workspace_tools.session_providers')
+local session_providers = require('workspace_tools.session.providers')
 local notify = require('workspace_tools.notify')
 local lifecycle = require('workspace_tools.lifecycle')
+
 local unregister_commands
 local state = {
   initialized = false,
@@ -238,6 +239,7 @@ end
 ---List metadata in most-recently-used order; query uses native fuzzy matching.
 function M.list(opts)
   local items, errors = store.list()
+
   opts = opts or {}
   if opts.query and opts.query ~= '' then
     items = vim.fn.matchfuzzy(items, opts.query, { key = 'search' })
@@ -245,6 +247,7 @@ function M.list(opts)
   if opts.limit then
     items = vim.list_slice(items, 1, opts.limit)
   end
+
   return items, errors
 end
 
