@@ -236,7 +236,7 @@
     },
     "selection-tools.nvim": {
       "repository": "Jacky-Lzx/selection-tools.nvim",
-      "revision": "6685844c034e1cab37de786ebbc1d0e673a87196",
+      "revision": "e957ef608b36dc3e388d801097c76079fbc537ff",
       "path": "{root}/../selection-tools.nvim"
     }
   }

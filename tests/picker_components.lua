@@ -59,6 +59,14 @@ ready(p)
 local rows = table.concat(api.nvim_buf_get_lines(p.list_buf, 0, -1, false), '\n')
 assert(rows:find('[missing]', 1, true), rows)
 assert(spans(p, 'Special'):find('中文 project', 1, true), rows)
+p.opts.layout.min_width = 1
+for _, width in ipairs({ 100, 80 }) do
+  p.opts.layout.width = width
+  p:resize()
+  local path = spans(p, 'Special')
+  assert(vim.fn.strwidth(path) == 2 * math.floor(width * 0.3), path)
+  assert(spans(p, 'SelectionToolsText'):find('[missing]', 1, true))
+end
 p:close()
 vim.fn.delete(directory, 'rf')
 assert(not package.loaded.python_tools, 'Workspace search must not load Python tools')

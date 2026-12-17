@@ -57,7 +57,7 @@ function M.open(opts)
               return item.name ~= '' and item.name or vim.fs.basename(item.cwd)
             end,
           }),
-          C.path({ field = 'cwd', path_format = ':~', min_width = 15 }),
+          C.path({ field = 'cwd', path_format = ':~', min_width = 0.3 }),
           C.time({ field = 'last_used_at', format = '%Y-%m-%d %H:%M', min_width = 16, searchable = true }),
           C.text({
             min_width = 9,
