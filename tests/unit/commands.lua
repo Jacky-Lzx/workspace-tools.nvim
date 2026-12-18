@@ -80,10 +80,14 @@ test.it('confirms the original target even after switching projects', function(t
   local name = string.rep('a', 64)
   local default = assert(workspace.save())
   local selected = assert(workspace.save({ name = name }))
-  local body
+  local body, deleted
   t:stub(vim, 'notify', function(_, level, opts)
-    assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
-    body = opts.body
+    assert(level == vim.log.levels.INFO)
+    if opts.filetype == 'lua' then
+      body = opts.body
+    else
+      deleted = opts.body
+    end
   end)
   vim.cmd('WorkspaceTools info')
   assert(body == vim.inspect(display.metadata(selected)), 'info should display only the active workspace metadata')
@@ -99,6 +103,7 @@ test.it('confirms the original target even after switching projects', function(t
   local active = assert(workspace.save({ name = name }))
   assert(confirm, 'delete must prompt for a hex-shaped workspace name')
   confirm(true)
+  test.eq('Deleted workspace ' .. require('workspace_tools.notify').code(name), deleted)
   assert(not store.read(selected.id) and store.read(active.id))
   api.nvim_set_current_dir(project)
   vim.cmd('WorkspaceTools info')
@@ -264,6 +269,33 @@ test.it('blocks automatic saves after an invalid restore', function(t)
   local entry, err = workspace.restore(broken.id)
   assert(not entry and err and workspace.status().blocked)
   assert(vim.g.SessionLoad == nil)
+end)
+
+test.it('reports successful commands once and keeps direct API calls quiet', function(t)
+  local project = helpers.workspace(t)
+  local notify = t:stub(vim, 'notify')
+  workspace.stop()
+  workspace.start()
+  assert(workspace.save())
+  test.eq(0, notify:count())
+
+  local function check(command, message)
+    local before = notify:count()
+    vim.cmd('WorkspaceTools ' .. command)
+    test.eq(before + 1, notify:count())
+    local _, level, opts = unpack(notify.calls[before + 1])
+    test.eq(vim.log.levels.INFO, level)
+    test.eq(message, opts.body)
+  end
+
+  local code = require('workspace_tools.notify').code
+  check('stop', 'Automatic workspace operations paused')
+  check('start', 'Automatic workspace operations resumed')
+  check('save', 'Saved workspace ' .. code(vim.fn.fnamemodify(project.cwd, ':~')))
+  check('save my project', 'Saved workspace ' .. code('my project'))
+  check('restore my project', 'Restored workspace ' .. code('my project'))
+  check('delete! my project', 'Deleted workspace ' .. code('my project'))
+  check('last', 'Restored workspace ' .. code(vim.fn.fnamemodify(project.cwd, ':~')))
 end)
 
 test.it('completes multiword names and supports cancelled and forced deletion', function(t)

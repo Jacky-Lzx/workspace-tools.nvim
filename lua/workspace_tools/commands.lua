@@ -11,13 +11,6 @@ local function api()
   return require('workspace_tools')
 end
 
-local function notify_result(entry, err, level)
-  -- A cancelled operation returns neither an entry nor an error.
-  if not entry and err then
-    notify.send(err, level)
-  end
-end
-
 local function workspace_names()
   local cwd = store.normalize(vim.fn.getcwd())
   local names = {}
@@ -33,7 +26,7 @@ local function delete_workspace(target, resolve_target)
   -- Resolve the exact ID before displaying an asynchronous confirmation.
   local entry, err, level = resolve_target(target, '. Use `:WorkspaceTools search` to browse saved workspaces.')
   if not entry then
-    notify_result(nil, err, level)
+    notify.send(err, level)
     return
   end
 
@@ -44,7 +37,7 @@ local function delete_workspace(target, resolve_target)
     no_label = 'Cancel',
   }, function(accepted)
     if accepted then
-      notify_result(api().delete({ id = entry.id }))
+      notify.result('Deleted', api().delete({ id = entry.id }))
     end
   end)
 end
@@ -67,7 +60,7 @@ function M.register(resolve_target)
           notify.send('Workspace save cancelled by a session provider', vim.log.levels.INFO)
           return
         end
-        notify_result(entry, err, level)
+        notify.result('Saved', entry, err, level)
       end,
     },
     {
@@ -76,7 +69,7 @@ function M.register(resolve_target)
       nargs = '*',
       complete = { workspace_names },
       run = function(target)
-        notify_result(api().restore(target))
+        notify.result('Restored', api().restore(target))
       end,
     },
     {
@@ -92,7 +85,7 @@ function M.register(resolve_target)
       label = 'Restore the most recently used workspace',
       nargs = 0,
       run = function()
-        notify_result(api().last())
+        notify.result('Restored', api().last())
       end,
     },
     {
@@ -109,7 +102,7 @@ function M.register(resolve_target)
       nargs = '*',
       complete = { workspace_names },
       run = function(target)
-        notify_result(api().delete(target))
+        notify.result('Deleted', api().delete(target))
       end,
     },
     {
@@ -118,6 +111,7 @@ function M.register(resolve_target)
       nargs = 0,
       run = function()
         api().stop()
+        notify.success('Automatic workspace operations paused', 'Paused')
       end,
     },
     {
@@ -126,6 +120,7 @@ function M.register(resolve_target)
       nargs = 0,
       run = function()
         api().start()
+        notify.success('Automatic workspace operations resumed', 'Resumed')
       end,
     },
     {
@@ -137,7 +132,7 @@ function M.register(resolve_target)
         if entry then
           show_info(display.metadata(store.metadata(entry)))
         else
-          notify_result(nil, err, level)
+          notify.send(err, level)
         end
       end,
     },

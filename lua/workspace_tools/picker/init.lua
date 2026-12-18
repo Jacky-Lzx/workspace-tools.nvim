@@ -12,10 +12,7 @@ end
 
 local function choose(item)
   if item then
-    local _, err, level = require('workspace_tools').restore(item)
-    if err then
-      notify.send(err, level)
-    end
+    notify.result('Restored', require('workspace_tools').restore(item))
   end
 end
 
