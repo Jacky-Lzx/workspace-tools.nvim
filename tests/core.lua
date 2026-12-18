@@ -62,7 +62,8 @@ local function notification(command)
   vim.notify = function(message, level, opts)
     notifications[#notifications + 1] = { message = message, level = level, opts = opts }
   end
-  local ok, err = pcall(vim.cmd, command)
+  -- vim.cmd is a callable table, so passing it as a value types as a table.
+  local ok, err = pcall(vim.cmd --[[@as fun(cmd: string)]], command)
   vim.notify = notify
   assert(ok, err)
   assert(#notifications == 1, 'expected one notification for ' .. command)

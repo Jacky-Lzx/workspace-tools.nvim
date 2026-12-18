@@ -76,7 +76,7 @@ local function assert_visible_timestamps()
     assert(vim.fn.strdisplaywidth(line) <= vim.api.nvim_win_get_width(picker.list_win))
   end
 end
-local timer = vim.uv.new_timer()
+local timer = assert(vim.uv.new_timer())
 timer:start(
   25,
   25,

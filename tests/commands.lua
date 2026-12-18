@@ -90,6 +90,7 @@ api.nvim_set_current_dir(cwd)
 
 workspace.disable()
 local picked
+---@diagnostic disable-next-line: duplicate-set-field
 vim.ui.select = function(items, opts, on_choice)
   assert(opts.prompt == 'WorkspaceTools')
   assert(#items == 9)

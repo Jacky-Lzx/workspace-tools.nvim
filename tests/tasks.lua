@@ -7,7 +7,7 @@ vim.opt.rtp:prepend(root)
 vim.opt.rtp:append(root .. '/../task-tools.nvim')
 local directory = assert(vim.env.WORKSPACE_TEST_DIR) .. '/tasks'
 vim.fn.mkdir(directory, 'p')
-directory = vim.uv.fs_realpath(directory)
+directory = assert(vim.uv.fs_realpath(directory))
 vim.fn.writefile({ 'fixture' }, directory .. '/one.txt')
 vim.api.nvim_set_current_dir(directory)
 vim.cmd.edit(vim.fn.fnameescape(directory .. '/one.txt'))

@@ -19,27 +19,33 @@ end
 
 function M.check()
   vim.health.start('workspace-tools.nvim')
+
   local version, err = require('workspace_tools.requirements').check()
   if not version then
     vim.health.error(err, { 'Check the Neovim and base-tools.nvim versions in the installation requirements' })
     return
   end
+
   vim.health.ok('base-tools.nvim ' .. version .. ' is compatible')
+
   local issues = {}
   local function problem(level, message, advice)
     issues[#issues + 1] = { level = level, message = message, advice = advice }
   end
+
   local plugin = package.loaded.workspace_tools
   local state = type(plugin) == 'table' and plugin.status()
   if not state or not state.initialized then
     vim.health.info('Not configured; workspace checks skipped.')
     return
   end
+
   local store = require('workspace_tools.store')
   local _, errors = store.list()
-  for _, err in ipairs(errors) do
-    problem('warn', tostring(err), { 'Inspect :WorkspaceTools info_all and repair the affected workspace record' })
+  for _, err_i in ipairs(errors) do
+    problem('warn', tostring(err_i), { 'Inspect :WorkspaceTools info_all and repair the affected workspace record' })
   end
+
   if state.blocked then
     problem(
       'warn',
@@ -47,6 +53,7 @@ function M.check()
       { 'Save manually or successfully restore a workspace to resume' }
     )
   end
+
   if state.stopped then
     problem(
       'warn',
@@ -54,11 +61,13 @@ function M.check()
       { 'Run :WorkspaceTools start to resume; existing records are unchanged' }
     )
   end
+
   if state.last_error then
     problem('warn', 'The last exit save failed: ' .. state.last_error, {
       'Inspect :WorkspaceTools info_all, then retry with :WorkspaceTools save',
     })
   end
+
   local duplicated_skip = (state.blocked and state.last_skip_reason == 'blocked')
     or (state.stopped and state.last_skip_reason == 'stopped')
   if state.last_skip_reason and not duplicated_skip then
@@ -66,6 +75,7 @@ function M.check()
       'Open a project file or run :WorkspaceTools save to record a workspace',
     })
   end
+
   local last_exit = store.read_diagnostic()
   if last_exit then
     if last_exit.error and last_exit.error ~= state.last_error then
@@ -85,12 +95,15 @@ function M.check()
     end
     return a.message < b.message
   end)
+
   for _, issue in ipairs(issues) do
     vim.health[issue.level](issue.message, issue.advice)
   end
+
   if #issues == 0 then
     vim.health.ok('Workspace records and automatic-save state are valid.')
   end
+
   vim.health.info('Details: :WorkspaceTools info_all')
 end
 

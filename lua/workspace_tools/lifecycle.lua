@@ -138,7 +138,10 @@ function M.enable(state, save, restore)
 
   local version = generation
   state.initialized = true
-  state.argv = state.argv or vim.tbl_map(store.normalize, vim.fn.argv())
+  -- Without {nr}, argv() returns the whole arglist as a List; the generated annotation also allows a string.
+  local argv = vim.fn.argv()
+  ---@cast argv string[]
+  state.argv = state.argv or vim.tbl_map(store.normalize, argv)
   state.stdin = state.stdin or vim.tbl_contains(vim.v.argv, '-')
 
   local group = vim.api.nvim_create_augroup('WorkspaceTools', { clear = true })
