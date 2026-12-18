@@ -13,14 +13,14 @@ nvim -l tests/run.lua all --remote
 ```
 
 Each remote test run fetches the current default branch HEAD of `base-tools.nvim`
-into a fresh temporary directory. It ignores sibling checkouts and
-`BASE_TOOLS_PATH`. A fetch failure stops the run.
+and `selection-tools.nvim` into a fresh temporary directory. It ignores sibling
+checkouts and `BASE_TOOLS_PATH`. A fetch failure stops the run.
 Successful runs remove the checkouts unless you pass `--keep`.
 Failed runs leave them at the printed path.
 
 The console and `summary.json` record the resolved commit IDs.
-To reproduce a run, temporarily replace the repository string in [run.lua](run.lua)
-with a table such as `{ repository = 'Jacky-Lzx/base-tools.nvim', revision = '<full SHA>' }`
+To reproduce a run, temporarily replace a repository string in [run.lua](run.lua)
+with a table such as `{ repository = 'Jacky-Lzx/selection-tools.nvim', revision = '<full SHA>' }`
 using the recorded 40-character SHA, then rerun with `--remote`.
 
 ## Local development
@@ -29,7 +29,9 @@ Local tests use sibling working copies, including uncommitted changes.
 Set `BASE_TOOLS_PATH` to override the sibling base-tools path. Run
 `nvim -l tests/run.lua fixtures` to install missing siblings without
 updating existing ones. Use `--locked` only with explicitly pinned, clean
-local dependencies. The default suites are unit and tui.
+local dependencies. The default suites are unit and tui. The builtin
+picker always runs in the TUI suite. Its selection-tools counterpart skips
+when the sibling checkout is absent.
 
 ```sh
 nvim -l tests/run.lua
@@ -41,8 +43,8 @@ nvim -l tests/run.lua tui/picker
 nvim -l tests/run.lua all --output /tmp/new-workspace-test-results
 ```
 
-Behaviour shared with `selection-tools.nvim`, `task-tools.nvim` and
-`git-tools.nvim` is covered by their own suites.
+Behaviour shared with `task-tools.nvim` and `git-tools.nvim` is covered by
+their own suites.
 The runner retains logs and `summary.json` on failure.
 Use `--keep` to retain successful results or `--output` to provide a new directory.
 
