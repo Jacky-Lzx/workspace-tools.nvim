@@ -3,6 +3,11 @@ local workspace = require('workspace_tools')
 local config = require('workspace_tools.config')
 local defaults = config:get()
 
+test.it('exposes the plugin version through both modules', function()
+  test.eq(require('workspace_tools.version'), workspace.version)
+  assert(vim.version.parse(workspace.version, { strict = true }))
+end)
+
 test.it('rejects Neovim versions older than 0.13', function(t)
   local has = vim.fn.has
   t:stub(vim.fn, 'has', function(feature)

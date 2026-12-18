@@ -1,7 +1,7 @@
 local version, dependency_error = require('workspace_tools.requirements').check()
 assert(version, 'workspace-tools.nvim: ' .. (dependency_error or ''))
 
-local M = {}
+local M = { version = require('workspace_tools.version') }
 
 local config = require('workspace_tools.config')
 local store = require('workspace_tools.store')

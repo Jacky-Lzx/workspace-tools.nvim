@@ -30,6 +30,9 @@ With lazy.nvim:
 
 ## Usage
 
+`require("workspace_tools").version` returns the installed plugin version.
+Use `require("workspace_tools.version")` to read it without loading the main module.
+
 To register `:WorkspaceTools` without a plugin manager, add this to your Neovim configuration.
 
 ```lua

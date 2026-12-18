@@ -125,6 +125,10 @@ Missing saved records are warnings. For notification rendering, see
 
 ==============================================================================
 API                                                      *workspace-tools-api*
+
+require('workspace_tools').version returns the plugin's semantic version string.
+Use require('workspace_tools.version') to read it without loading the main module.
+
 >lua
     local w = require('workspace_tools')
     local entry, err = w.save({ name = 'Review' })
