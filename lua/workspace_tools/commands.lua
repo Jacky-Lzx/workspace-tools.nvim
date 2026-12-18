@@ -3,6 +3,7 @@ local registry = user_command.new()
 local context = require('workspace_tools.context')
 local notify = require('workspace_tools.notify')
 local store = require('workspace_tools.store')
+local display = require('workspace_tools.display')
 
 local M = {}
 
@@ -134,7 +135,7 @@ function M.register(resolve_target)
       run = function()
         local entry, err, level = resolve_target()
         if entry then
-          show_info(store.metadata(entry))
+          show_info(display.metadata(store.metadata(entry)))
         else
           notify_result(nil, err, level)
         end
@@ -145,11 +146,12 @@ function M.register(resolve_target)
       label = 'Inspect all saved workspaces and diagnostics',
       nargs = 0,
       run = function()
+        local items, errors = store.list()
         show_info({
-          state = api().status(),
+          state = display.state(api().status()),
           directory = store.directory(),
-          diagnostic = store.read_diagnostic(),
-          records = { store.list() },
+          diagnostic = display.diagnostic(store.read_diagnostic()),
+          records = { vim.tbl_map(display.metadata, items), errors },
         })
       end,
     },

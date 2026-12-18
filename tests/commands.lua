@@ -48,6 +48,7 @@ assert(vim.deep_equal(vim.fn.getcompletion('WorkspaceTools re', 'cmdline'), { 'r
 
 -- A name shaped like an ID falls back to a name. Confirmation keeps the
 -- original ID even if another workspace with the same name becomes active.
+local display = require('workspace_tools.display')
 local cwd = vim.fn.getcwd()
 local project = vim.fn.tempname()
 local other = project .. '/other'
@@ -63,7 +64,7 @@ vim.notify = function(_, level, opts)
   body = opts.body
 end
 vim.cmd('WorkspaceTools info')
-assert(body == vim.inspect(selected), 'info should display only the active workspace metadata')
+assert(body == vim.inspect(display.metadata(selected)), 'info should display only the active workspace metadata')
 local confirm
 local select = require('base_tools.select')
 local original_confirm = select.confirm
@@ -82,10 +83,45 @@ local store = require('workspace_tools.store')
 assert(not store.read(selected.id) and store.read(active.id))
 api.nvim_set_current_dir(project)
 vim.cmd('WorkspaceTools info')
-assert(body == vim.inspect(default), 'info should use the unnamed workspace in the current directory')
+assert(body == vim.inspect(display.metadata(default)), 'info should use the unnamed workspace in the current directory')
 vim.cmd('WorkspaceTools info_all')
 assert(body:find(default.id, 1, true) and body:find(active.id, 1, true))
 assert(body:find('state = {', 1, true) and body:find('records = {', 1, true))
+
+-- Inspection shows readable timestamps and project-relative file paths.
+local inside, sibling, elsewhere =
+  project .. '/inside.lua', project .. '-other/outside.lua', vim.fn.tempname() .. '.lua'
+for _, path in ipairs({ inside, sibling, elsewhere }) do
+  vim.fn.mkdir(vim.fs.dirname(path), 'p')
+  vim.fn.writefile({ 'return {}' }, path)
+  vim.cmd('silent edit ' .. vim.fn.fnameescape(path))
+end
+local inspected = assert(workspace.save({ name = 'inspect' }))
+vim.cmd('WorkspaceTools info')
+assert(body:find('inside.lua', 1, true), 'a project file must stay listed')
+assert(not body:find(store.normalize(inside), 1, true), 'a project file must be shown relative to the project')
+assert(body:find(store.normalize(sibling), 1, true), 'a sibling directory sharing the prefix must stay absolute')
+assert(body:find(store.normalize(elsewhere), 1, true), 'a file outside the project must stay absolute')
+assert(body:find(os.date('%Y-%m-%d %H:%M:%S', inspected.updated_at), 1, true), 'timestamps must be readable')
+assert(body:find('created_at = "', 1, true), 'timestamps must not stay numeric')
+assert(workspace.delete({ id = inspected.id }))
+
+-- info_all formats every record relative to that record's own directory.
+api.nvim_set_current_dir(other)
+local other_file = other .. '/other.lua'
+vim.fn.writefile({ 'return {}' }, other_file)
+vim.cmd('silent edit ' .. vim.fn.fnameescape(other_file))
+local other_saved = assert(workspace.save({ name = 'inspect-other' }))
+api.nvim_set_current_dir(project)
+vim.cmd('WorkspaceTools info_all')
+assert(
+  body:find(os.date('%Y-%m-%d %H:%M:%S', other_saved.updated_at), 1, true),
+  'info_all must format the timestamps of every record'
+)
+assert(body:find('other.lua', 1, true), 'a record must list its own files')
+assert(not body:find(store.normalize(other_file), 1, true), 'a record must not show its own files as absolute')
+assert(not body:find('other/other.lua', 1, true), 'a record must be relative to its own directory')
+assert(workspace.delete({ id = other_saved.id }))
 api.nvim_set_current_dir(cwd)
 
 workspace.disable()

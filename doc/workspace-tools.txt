@@ -104,12 +104,16 @@ COMMANDS                                            *workspace-tools-commands*
                                                             *:WorkspaceTools-info*
 `:WorkspaceTools info`
     Show the saved metadata for the active workspace in the current directory,
-    or the unnamed default when no workspace is active there.
+    or the unnamed default when no workspace is active there. Timestamps are
+    shown as local date-times with their age, and files inside the workspace
+    directory are shown as relative paths; other files stay absolute.
 
                                                         *:WorkspaceTools-info_all*
 `:WorkspaceTools info_all`
     Inspect lifecycle state, the storage directory, the last exit-save
     diagnostic, all saved workspace metadata and corrupt-record errors.
+    Timestamps and file paths use the same readable form as
+    |:WorkspaceTools-info|, with each record relative to its own directory.
 
 Names may contain spaces. Omitted names refer to the active workspace in the
 current directory, falling back to the unnamed default. Explicitly passing

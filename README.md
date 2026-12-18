@@ -52,7 +52,8 @@ Open the command menu with `:WorkspaceTools`, or run a subcommand directly.
 ```
 
 Use `info` for the current workspace and `info_all` for all saved workspaces
-and diagnostics.
+and diagnostics. Both show timestamps as local date-times with their age and
+list files inside each workspace directory as relative paths.
 
 ## Documentation
 
