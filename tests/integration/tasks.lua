@@ -7,9 +7,11 @@ test.it('restores task definitions without spawning jobs', function(t)
   local tasks = require('task_tools')
   tasks.setup({ open = false })
   local workspace = require('workspace_tools')
+
   local function sidecar(entry)
     return directory .. '/' .. entry.id .. '.tasks.json'
   end
+
   workspace.setup({
     directory = directory .. '/store',
     auto_save = false,
@@ -31,6 +33,7 @@ test.it('restores task definitions without spawning jobs', function(t)
       },
     },
   })
+
   local id = assert(tasks.run({ name = 'build fixture', cmd = { 'sh', '-c', 'printf task-done' }, cwd = directory }))
   test.wait(function()
     return tasks.get(id).status == 'success'

@@ -1,4 +1,5 @@
 local root = vim.fs.dirname(vim.fs.dirname(vim.fn.fnamemodify(arg[0], ':p')))
+
 local fixtures = dofile(root .. '/tests/fixtures.lua')
 local runner = fixtures['base-tools.nvim']
 if type(runner) == 'string' then

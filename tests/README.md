@@ -12,14 +12,15 @@ Run the full CI suite from the repository root. No setup step is needed.
 nvim -l tests/run.lua all --remote
 ```
 
-Each remote test run fetches the current default branch HEAD of base-tools.nvim,
-selection-tools.nvim and task-tools.nvim into a fresh temporary directory.
-It ignores sibling checkouts and `BASE_TOOLS_PATH`. A fetch
-failure stops the run. Successful runs remove the checkouts unless you
-pass `--keep`. Failed runs leave them at the printed path.
+Each remote test run fetches the current default branch HEAD of `base-tools.nvim`,
+`selection-tools.nvim` and `task-tools.nvim` into a fresh temporary directory.
+It ignores sibling checkouts and `BASE_TOOLS_PATH`.
+A fetch failure stops the run.
+Successful runs remove the checkouts unless you pass `--keep`.
+Failed runs leave them at the printed path.
 
-The console and `summary.json` record the resolved commit IDs. To reproduce
-a run, temporarily replace each repository string in [fixtures.lua](fixtures.lua)
+The console and `summary.json` record the resolved commit IDs.
+To reproduce a run, temporarily replace each repository string in [fixtures.lua](fixtures.lua)
 with a table such as `{ repository = 'Jacky-Lzx/task-tools.nvim', revision = '<full SHA>' }`
 using the recorded 40-character SHA, then rerun with `--remote`.
 
@@ -44,10 +45,10 @@ nvim -l tests/run.lua integration
 nvim -l tests/run.lua all --output /tmp/new-workspace-test-results
 ```
 
-The integration suite exercises selection-tools and task-tools. Select
-`integration/tasks` or `integration/selection` to run just one of them.
-The runner retains logs and `summary.json` on failure. Use `--keep` to
-retain successful results or `--output` to provide a new directory.
+The integration suite exercises `selection-tools` and `task-tools`.
+Select `integration/tasks` or `integration/selection` to run just one of them.
+The runner retains logs and `summary.json` on failure.
+Use `--keep` to retain successful results or `--output` to provide a new directory.
 
 ## Adding a test
 
@@ -70,6 +71,6 @@ end)
 test.run()
 ```
 
-Use `t:terminal()` for input and process lifecycle scenarios. Send keys through
-the PTY and inspect the editor via RPC. See [the picker test](tui/picker.lua)
-and [the startup and exit tests](tui/lifecycle.lua).
+Use `t:terminal()` for input and process lifecycle scenarios.
+Send keys through the PTY and inspect the editor via RPC.
+See [the picker test](tui/picker.lua) and [the startup and exit tests](tui/lifecycle.lua).

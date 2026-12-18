@@ -142,4 +142,5 @@ for _, backend in ipairs({ 'builtin', 'selection' }) do
     clean(term)
   end)
 end
+
 test.run()

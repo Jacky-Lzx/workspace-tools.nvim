@@ -10,12 +10,14 @@ selection.setup({
   matcher = { backend = 'native' },
   component_defaults = { path = { hl = 'Special' }, time = { hl = 'String' } },
 })
+
 local function ready(p)
   test.wait(function()
     return not p.loading and not p.matching
   end, { timeout = 5000, interval = 5, message = 'picker did not settle' })
   assert(not p.error, p.error)
 end
+
 local function spans(p, group)
   local result = {}
   for _, mark in ipairs(api.nvim_buf_get_extmarks(p.list_buf, -1, 0, -1, { details = true })) do
@@ -26,6 +28,7 @@ local function spans(p, group)
   end
   return table.concat(result)
 end
+
 local workspace = require('workspace_tools')
 local project, saved
 test.before_each(function(t)
