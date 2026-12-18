@@ -1,3 +1,4 @@
+local file = require('base_tools.file')
 local root = vim.fn.getcwd()
 vim.opt.rtp:prepend(root)
 local workspace = require('workspace_tools')
@@ -55,7 +56,12 @@ vim.fn.writefile({ '' }, live)
 local tag = '.tmp-' .. dead_pid .. '-1'
 local target = store.path(string.rep('f', 64))
 local unrelated = store.directory() .. '/unrelated.json' .. tag
-for _, path in ipairs({ target .. tag, store.diagnostic_path() .. tag, store.sidecar(string.rep('f', 64), 'tasks') .. tag, unrelated }) do
+for _, path in ipairs({
+  target .. tag,
+  store.diagnostic_path() .. tag,
+  store.sidecar(string.rep('f', 64), 'tasks') .. tag,
+  unrelated,
+}) do
   vim.fn.writefile({ '' }, path)
 end
 local kill = vim.uv.kill
@@ -71,6 +77,18 @@ assert(vim.fn.filereadable(live) == 1, 'a live temporary file was removed')
 assert(vim.fn.filereadable(unrelated) == 1)
 vim.fn.delete(unrelated)
 vim.fn.delete(live)
+-- A failed exclusive create must not remove another writer's script.
+local collision = store.directory() .. '/existing.vim'
+assert(file.write_exclusive(collision, 'preserve'))
+local temporary_path = file.temporary_path
+file.temporary_path = function()
+  return collision
+end
+local ok = pcall(require('workspace_tools.session').capture, {})
+file.temporary_path = temporary_path
+assert(not ok and file.read_all(collision) == 'preserve')
+vim.fn.delete(collision)
+
 local function notification(command)
   local notifications, notify = {}, vim.notify
   ---@diagnostic disable-next-line: duplicate-set-field
@@ -206,6 +224,7 @@ assert(must(workspace.last()).id == named.id)
 -- Canonical symlink identity and arbitrary path/name characters never become commands.
 local link = temp .. '/alias'
 assert(vim.uv.fs_symlink(a, link, { dir = true }))
+assert(store.normalize(link .. '/missing') == link .. '/missing')
 vim.api.nvim_set_current_dir(link)
 assert(must(workspace.save({ name = '' })).id == saved.id)
 assert(store.normalize(a .. '/') == store.normalize(a))
@@ -271,27 +290,24 @@ entry, err = workspace.restore(broken.id)
 assert(not entry and err and workspace.status().blocked)
 assert(vim.g.SessionLoad == nil)
 local bad_id = string.rep('a', 64)
-store.write_file(store.path(bad_id), '{broken')
+assert(file.write_exclusive(store.path(bad_id), '{broken'))
 local list, errors = workspace.list()
 assert(#list == 3 and #errors == 1)
 
 -- An unknown bundle version is reported as unsupported rather than as corruption.
 local future_id = string.rep('b', 64)
-store.write_file(
-  store.path(future_id),
-  vim.json.encode({
-    version = 2,
-    id = future_id,
-    cwd = a,
-    name = 'future',
-    files = {},
-    session = '',
-    session_encoding = 'base64',
-    created_at = 1,
-    updated_at = 1,
-    accessed_at = 1,
-  })
-)
+assert(file.write_json_atomic(store.path(future_id), {
+  version = 2,
+  id = future_id,
+  cwd = a,
+  name = 'future',
+  files = {},
+  session = '',
+  session_encoding = 'base64',
+  created_at = 1,
+  updated_at = 1,
+  accessed_at = 1,
+}))
 list, errors = workspace.list()
 assert(#list == 3 and #errors == 2, vim.inspect(errors))
 local unsupported = false

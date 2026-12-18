@@ -38,7 +38,7 @@ local M = {}
 ---@param value string Path to normalize; an empty string means the current directory.
 ---@return string path
 function M.normalize(value)
-  -- fnamemodify(':p') resolved an empty path to the current directory.
+  -- Keep the lexical path when the target is missing, even under a symlink.
   local absolute = base_path.absolute(value == '' and vim.fn.getcwd() or value)
   return vim.uv.fs_realpath(absolute) or absolute
 end
@@ -57,11 +57,16 @@ function M.id(cwd, name)
   return vim.fn.sha256(cwd .. '\n' .. name)
 end
 
+---@param id string
+local function assert_valid_id(id)
+  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+end
+
 ---Bundle path for a workspace ID.
 ---@param id string 64-character lowercase SHA-256 hex digest.
 ---@return string path
 function M.path(id)
-  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+  assert_valid_id(id)
   return M.directory() .. '/' .. id .. '.json'
 end
 
@@ -125,18 +130,10 @@ end
 ---@param name string Safe file name segment, such as `'tasks'`.
 ---@return string path
 function M.sidecar(id, name)
-  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+  assert_valid_id(id)
   assert(type(name) == 'string' and name:match('^[%w_.-]+$'), 'invalid sidecar name')
   M.prepare()
   return M.directory() .. '/' .. id .. '.' .. name .. '.json'
-end
-
----Create the bundle directory and return a unique private temporary path.
----@param suffix string Suffix including its leading dot, such as `'.vim'`.
----@return string path
-function M.temporary(suffix)
-  M.prepare()
-  return file.temporary_path(M.directory(), suffix)
 end
 
 ---Remove abandoned session scripts and writes to workspace-owned files.
@@ -149,14 +146,6 @@ function M.clean_temporaries()
       return name == diagnostic_file or (id ~= nil and #id == 64)
     end,
   })
-end
-
--- Exclusive, private temporary files; rename commits a complete bundle in one step.
----Write a new private file exclusively, failing when the path already exists.
----@param path string
----@param data string
-function M.write_file(path, data)
-  assert(file.write_exclusive(path, data))
 end
 
 ---Persist an entry, encoding its session and replacing the bundle atomically.
@@ -246,7 +235,7 @@ end
 ---Remove the sidecar files of a workspace ID, leaving other workspaces untouched.
 ---@param id string 64-character lowercase SHA-256 hex digest.
 function M.delete_sidecars(id)
-  assert(type(id) == 'string' and id:match('^[a-f0-9]+$') and #id == 64, 'invalid workspace id')
+  assert_valid_id(id)
   local directory = M.directory()
   local pattern = '^' .. id .. '%.([%w_.-]+)%.json$'
   for name, kind in vim.fs.dir(directory) do

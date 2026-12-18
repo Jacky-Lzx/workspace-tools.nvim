@@ -1,5 +1,6 @@
 local M = {}
 local file = require('base_tools.file')
+local store = require('workspace_tools.store')
 local providers = require('workspace_tools.session.providers')
 
 providers.register({
@@ -44,17 +45,25 @@ function M.check_modified()
   end
 end
 
+---Reserve a private script before callers take responsibility for unlinking it.
+---@param data string
+---@return string
+local function create_script(data)
+  store.prepare()
+  local path = file.temporary_path(store.directory(), '.vim')
+  assert(file.write_exclusive(path, data))
+  return path
+end
+
 ---@param ctx workspace_tools.SessionContext
 ---@return string
 function M.capture(ctx)
   return providers.run('capture', ctx or {}, function()
-    local store = require('workspace_tools.store')
-    local temp = store.temporary('.vim')
+    -- mksession otherwise creates its output with the process umask.
+    local temp = create_script('')
     local sessionoptions, current_session = vim.o.sessionoptions, vim.v.this_session
     local ok, result = pcall(function()
       vim.o.sessionoptions = require('workspace_tools.config'):get('sessionoptions')
-      -- mksession otherwise creates its output with the process umask.
-      store.write_file(temp, '')
       vim.cmd('silent mksession! ' .. vim.fn.fnameescape(temp))
       -- readfile() strips mapping <CR> bytes at line endings and translates NULs.
       -- Keep the native script byte-for-byte, including escaped control characters.
@@ -76,11 +85,9 @@ end
 ---@param entry workspace_tools.Entry
 ---@param ctx workspace_tools.SessionContext
 function M.restore(entry, ctx)
-  ctx = ctx or { entry = require('workspace_tools.store').metadata(entry) }
+  ctx = ctx or { entry = store.metadata(entry) }
 
   return providers.run('restore', ctx, function()
-    local store = require('workspace_tools.store')
-    local temp = store.temporary('.vim')
     local previous, keep = {}, {}
     for _, path in ipairs(entry.files) do
       keep[path] = true
@@ -92,9 +99,9 @@ function M.restore(entry, ctx)
       end
     end
 
+    local temp = create_script(entry.session)
     local hidden, current_session = vim.o.hidden, vim.v.this_session
     local ok, err = pcall(function()
-      store.write_file(temp, entry.session)
       vim.o.hidden = true
       vim.api.nvim_set_current_dir(entry.cwd)
       vim.cmd('silent source ' .. vim.fn.fnameescape(temp))
