@@ -20,7 +20,7 @@ Successful runs remove the checkouts unless you pass `--keep`.
 Failed runs leave them at the printed path.
 
 The console and `summary.json` record the resolved commit IDs.
-To reproduce a run, temporarily replace each repository string in [fixtures.lua](fixtures.lua)
+To reproduce a run, temporarily replace each repository string in [run.lua](run.lua)
 with a table such as `{ repository = 'Jacky-Lzx/task-tools.nvim', revision = '<full SHA>' }`
 using the recorded 40-character SHA, then rerun with `--remote`.
 
