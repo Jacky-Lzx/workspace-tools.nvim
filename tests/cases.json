@@ -223,6 +223,7 @@
     }
   ],
   "support": {
+    "tests/helpers.lua": "Shared headless workspace fixtures",
     "tests/lifecycle.lua": "Loaded by tests/tui.py",
     "tests/tui.lua": "Loaded by tests/tui.py",
     "tests/run.sh": "Stable shell entry point for tests/run.py"

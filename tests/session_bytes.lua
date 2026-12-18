@@ -1,15 +1,12 @@
 local test = require('base_tools.test')
 
-test.it('preserves control characters and UTF-8 mappings across restore', function()
-  vim.opt.rtp:prepend(vim.fn.getcwd())
+local helpers = dofile('tests/helpers.lua')
+
+test.it('preserves control characters and UTF-8 mappings across restore', function(t)
   local workspace = require('workspace_tools')
   local store = require('workspace_tools.store')
-  local directory = assert(vim.env.WORKSPACE_TEST_DIR) .. '/session-bytes'
-  vim.fn.mkdir(directory, 'p')
-  vim.api.nvim_set_current_dir(directory)
-  vim.fn.writefile({ 'session control characters' }, directory .. '/file.txt')
-  vim.cmd.edit(directory .. '/file.txt')
-  workspace.setup({ directory = directory .. '/store', auto_save = false })
+  local directory = helpers.workspace(t).cwd
+  helpers.edit('file.txt', { 'session control characters' })
 
   local mappings = {
     { 'x', ' Wx', ':<C-u>echo "visual"<CR>' },
