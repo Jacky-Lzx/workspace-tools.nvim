@@ -93,12 +93,7 @@ end
 ---@return string? error
 function M.write_diagnostic(entry)
   M.prepare()
-  local ok, encoded = pcall(vim.json.encode, entry)
-  if not ok then
-    return nil, tostring(encoded)
-  end
-
-  return file.write_atomic(M.diagnostic_path(), encoded)
+  return file.write_json_atomic(M.diagnostic_path(), entry)
 end
 
 ---Remove the persisted diagnostic after a successful save.
@@ -112,18 +107,9 @@ end
 ---Read the persisted last exit-save diagnostic.
 ---@return workspace_tools.ExitDiagnostic? entry
 function M.read_diagnostic()
-  local path = M.diagnostic_path()
-  if vim.fn.filereadable(path) == 0 then
-    return nil
-  end
-
-  local ok, entry = pcall(function()
-    return vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
-  end)
-
+  local entry = file.read_json(M.diagnostic_path())
   if
-    not ok
-    or type(entry) ~= 'table'
+    type(entry) ~= 'table'
     or type(entry.time) ~= 'number'
     or (entry.reason ~= nil and type(entry.reason) ~= 'string')
     or (entry.error ~= nil and type(entry.error) ~= 'string')
@@ -210,7 +196,7 @@ function M.write(entry)
 
   M.prepare()
 
-  local written, err = file.write_atomic(M.path(entry.id), vim.json.encode(bundle))
+  local written, err = file.write_json_atomic(M.path(entry.id), bundle)
   assert(written, err)
 end
 
@@ -223,7 +209,10 @@ local function load(id)
     return nil
   end
 
-  local entry = vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
+  local entry, err = file.read_json(path)
+  if err then
+    error(path .. ': ' .. err)
+  end
   assert(type(entry) == 'table' and entry.version ~= nil, 'invalid workspace bundle: ' .. path)
   assert(entry.version == 1, 'unsupported workspace bundle version ' .. tostring(entry.version) .. ': ' .. path)
   assert(
