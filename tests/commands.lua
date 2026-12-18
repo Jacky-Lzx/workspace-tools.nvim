@@ -201,51 +201,49 @@ test.it('allows manual operations without restarting automation', function(t)
   assert(vim.deep_equal(config:get(), configured), 'manual delete reset the configuration')
 end)
 
-test.it('warns about missing records with actionable messages', function(t)
-  local a = helpers.workspace(t).cwd
-  local function notification(command)
+for _, command in ipairs({ 'restore', 'restore missing name', 'delete', 'delete! missing name', 'last', 'info' }) do
+  test.it('warns on an empty history for ' .. command, function(t)
+    local project = helpers.workspace(t)
     local notify = t:stub(vim, 'notify')
-    vim.cmd(command)
-    notify:restore()
-    test.eq(1, notify:count(), 'expected one notification for ' .. command)
-    local args = notify.calls[1]
-    return { message = args[1], level = args[2], opts = args[3] }
-  end
-
-  -- Missing records are actionable warnings without Lua source paths or line numbers.
-  for _, command in ipairs({
-    'WorkspaceTools restore',
-    'WorkspaceTools restore missing name',
-    'WorkspaceTools delete',
-    'WorkspaceTools delete! missing name',
-    'WorkspaceTools last',
-    'WorkspaceTools info',
-  }) do
-    local result = notification(command)
-    assert(result.level == vim.log.levels.WARN, command .. ' should warn')
-    assert(result.opts.title == 'workspace-tools' and result.opts.markdown == true)
-    local body = result.opts.body
-    assert(result.opts.source == 'workspace-tools.nvim')
-    assert(result.message == 'workspace-tools.nvim: ' .. body, 'native message should identify its source')
-    assert(body:find('No saved workspace', 1, true))
-    assert(body:find(':Workspace', 1, true), 'missing action hint')
-    assert(not body:find('.lua:', 1, true), 'Lua source location leaked')
-    if command ~= 'WorkspaceTools last' then
-      assert(body:find(require('workspace_tools.notify').code(a), 1, true), 'missing highlighted directory')
+    vim.cmd('WorkspaceTools ' .. command)
+    test.eq(1, notify:count())
+    local message, level, opts = unpack(notify.calls[1])
+    test.eq(vim.log.levels.WARN, level)
+    test.eq('workspace-tools', opts.title)
+    test.eq(true, opts.markdown)
+    test.eq('workspace-tools.nvim', opts.source)
+    test.eq('workspace-tools.nvim: ' .. opts.body, message)
+    test.contains(opts.body, 'No saved workspace')
+    test.contains(opts.body, ':Workspace')
+    test.falsy(opts.body:find('.lua:', 1, true))
+    if command ~= 'last' then
+      test.contains(opts.body, require('workspace_tools.notify').code(project.cwd))
     end
     if command:find('missing name', 1, true) then
-      assert(body:find('missing name', 1, true), 'missing workspace name')
+      test.contains(opts.body, 'missing name')
     end
-  end
-  assert(
-    notification('WorkspaceTools restore').opts.body:find('`:WorkspaceTools save`', 1, true),
-    'command should use Markdown code'
-  )
-  local info = notification('WorkspaceTools info_all')
-  assert(info.level == vim.log.levels.INFO)
-  assert(info.opts.title == 'workspace-tools.nvim' and info.opts.source == 'workspace-tools.nvim')
-  assert(info.opts.filetype == 'lua' and info.opts.body:find('state = {', 1, true))
-  assert(info.message == 'workspace-tools.nvim: ' .. info.opts.body)
+    if command == 'restore' then
+      test.contains(opts.body, '`:WorkspaceTools save`')
+    end
+  end)
+end
+
+test.it('reports empty history as structured information', function(t)
+  helpers.workspace(t)
+  local notify = t:stub(vim, 'notify')
+  vim.cmd('WorkspaceTools info_all')
+  test.eq(1, notify:count())
+  local message, level, opts = unpack(notify.calls[1])
+  test.eq(vim.log.levels.INFO, level)
+  test.eq('workspace-tools.nvim', opts.title)
+  test.eq(opts.title, opts.source)
+  test.eq('lua', opts.filetype)
+  test.contains(opts.body, 'state = {')
+  test.eq('workspace-tools.nvim: ' .. opts.body, message)
+end)
+
+test.it('distinguishes missing IDs from ambiguous names', function(t)
+  local a = helpers.workspace(t).cwd
   local absent, message, level = workspace.restore({ id = store.id(a, 'deleted') })
   assert(not absent and level == vim.log.levels.WARN and message and message:find('with ID', 1, true))
 

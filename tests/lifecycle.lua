@@ -1,111 +1,176 @@
-local root = vim.fn.getcwd()
-vim.opt.rtp:prepend(root)
-local directory = assert(vim.env.WORKSPACE_TEST_DIR)
-local case = assert(vim.env.WORKSPACE_TEST_CASE)
+local test = require('base_tools.test')
+local helpers = dofile('tests/helpers.lua')
 local workspace = require('workspace_tools')
 local store = require('workspace_tools.store')
-directory = store.normalize(directory)
-local project = directory .. '/project'
-vim.fn.mkdir(project, 'p')
-vim.fn.writefile({ 'persistent content' }, project .. '/one.txt')
-local original = store.normalize(vim.fn.getcwd())
-vim.api.nvim_set_current_dir(project)
-local options = { directory = directory .. '/store', auto_save = true }
-local id = store.id(project, '')
-if case == 'seed' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-elseif case == 'restore' or case == 'directory_arg' then
-  options.auto_restore = true
-  if case == 'directory_arg' then
-    -- Suppression applies to the target project, rather than the launch directory.
-    vim.api.nvim_set_current_dir(directory)
-    options.suppressed_dirs = { directory }
-  end
-  workspace.setup(options)
-  vim.defer_fn(function()
-    local ok, err = pcall(function()
-      assert(workspace.status().active.id == id, 'startup did not restore')
-      assert(vim.api.nvim_buf_get_name(0) == project .. '/one.txt')
-    end)
-    vim.fn.writefile({ ok and ('PASS startup auto-restore (' .. case .. ')') or tostring(err) }, directory .. '/result')
-    vim.cmd(ok and 'qa!' or 'cquit 1')
-  end, 150)
-  return
-elseif case == 'suppressed' then
-  options.suppressed_dirs = { project }
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-elseif case == 'stopped' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  workspace.stop()
-elseif case == 'file_arg' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-elseif case == 'late' then
-  -- A lazy-loaded setup after VimEnter must still get one startup attempt.
-  options.auto_restore = true
-  vim.defer_fn(function()
-    workspace.setup(options)
-    vim.defer_fn(function()
-      local active = workspace.status().active
-      vim.fn.writefile(
-        { active and active.id == id and 'PASS late startup restore' or 'FAIL late startup restore' },
-        directory .. '/result'
-      )
-      vim.cmd(active and 'qa!' or 'cquit 1')
-    end, 100)
-  end, 50)
-  return
-elseif case == 'delete' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  assert(workspace.restore({ id = id }))
-  local function confirm(stage, exists, after)
-    vim.cmd('WorkspaceTools delete')
-    local dialog = vim.api.nvim_get_current_win()
-    assert(vim.api.nvim_win_get_config(dialog).relative ~= '')
-    vim.api.nvim_create_autocmd('WinClosed', {
-      pattern = tostring(dialog),
-      once = true,
-      callback = function()
-        vim.schedule(function()
-          assert((store.read(id) ~= nil) == exists, stage)
-          after()
-        end)
-      end,
-    })
-    vim.fn.writefile({ stage }, directory .. '/stage')
-  end
-  vim.schedule(function()
-    confirm('delete_cancel', true, function()
-      confirm('delete_accept', false, function()
-        vim.cmd('qa!')
-      end)
-    end)
+local project, notifications
+
+test.before_each(function(t)
+  project = helpers.workspace(t, { auto_save = true })
+  helpers.edit('one.txt')
+  notifications = t:stub(require('workspace_tools.notify'), 'send')
+  t:stub(vim.api, 'nvim_list_uis', function()
+    return { {} }
   end)
-  return
-elseif case == 'blocked' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  local entry = assert(store.read(id))
-  entry.session = 'invalid session command\n'
-  store.write(entry)
-  assert(not workspace.restore(entry))
-elseif case == 'default' then
-  workspace.setup(options)
-  vim.defer_fn(function()
-    vim.fn.writefile(
-      { not workspace.status().active and 'PASS default startup does not restore' or 'FAIL unexpected restore' },
-      directory .. '/result'
-    )
-    vim.cmd('qa!')
-  end, 100)
-  return
-else
-  error('unknown case: ' .. case .. ' in ' .. original)
+end)
+
+local function exit(event)
+  vim.api.nvim_exec_autocmds(event or 'VimLeavePre', { group = 'WorkspaceTools' })
+  return workspace.status()
 end
-vim.defer_fn(function()
-  vim.cmd('qa!')
-end, 100)
+
+test.it('coalesces exit events for less than half a second', function(t)
+  local micros = 0
+  t:stub(vim.uv, 'gettimeofday', function()
+    return 1700000000, micros
+  end)
+  local writes = t:spy(store, 'write')
+  local status = exit('QuitPre')
+  local entry = assert(store.read(store.id(project.cwd, '')))
+  test.eq({ project.cwd .. '/one.txt' }, entry.files)
+  test.is_nil(status.last_skip_reason)
+  test.is_nil(status.last_error)
+  test.eq(1, writes:count())
+  micros = 499999
+  exit()
+  test.eq(1, writes:count())
+  micros = 500000
+  exit()
+  test.eq(2, writes:count())
+end)
+
+test.it('does not save when closing a single split', function()
+  vim.cmd('split two.txt')
+  exit('QuitPre')
+  test.is_nil(store.read(store.id(project.cwd, '')))
+end)
+
+local skips = {
+  stopped = function()
+    workspace.stop()
+  end,
+  no_ui = function(t)
+    t:stub(vim.api, 'nvim_list_uis', function()
+      return {}
+    end)
+  end,
+  suppressed_directory = function()
+    workspace.setup({ directory = project.directory, auto_save = true, suppressed_dirs = { project.cwd } })
+  end,
+  no_files = function()
+    vim.bo.buflisted = false
+  end,
+}
+for _, reason in ipairs({ 'stopped', 'no_ui', 'suppressed_directory', 'no_files' }) do
+  test.it('reports an exit skip for ' .. reason, function(t)
+    skips[reason](t)
+    test.eq(reason, exit().last_skip_reason)
+    test.is_nil(store.read(store.id(project.cwd, '')))
+    if reason == 'stopped' then
+      test.is_nil(store.read_diagnostic())
+    end
+  end)
+end
+
+test.it('persists provider cancellation', function(t)
+  helpers.provider(t, {
+    name = 'cancel',
+    before_save = function(ctx)
+      if ctx.reason == 'exit_save' then
+        ctx.cancelled = true
+      end
+    end,
+  })
+  test.eq('cancelled', exit().last_skip_reason)
+  test.eq('cancelled', store.read_diagnostic().reason)
+end)
+
+test.it('notifies on capture failure and clears diagnostics after manual save', function()
+  workspace.setup({ directory = project.directory, auto_save = true, sessionoptions = 'invalid' })
+  local err = exit().last_error
+  assert(err and err ~= '')
+  test.eq(1, notifications:count())
+  test.eq(err, store.read_diagnostic().error)
+  workspace.setup({ directory = project.directory, auto_save = true })
+  assert(workspace.save())
+  test.is_nil(workspace.status().last_error)
+  test.is_nil(store.read_diagnostic())
+end)
+
+local function health_messages(t, level)
+  local messages = {}
+  for _, name in ipairs({ 'start', 'ok', 'info', 'warn', 'error' }) do
+    t:stub(vim.health, name, function(message)
+      if name == level then
+        table.insert(messages, message)
+      end
+    end)
+  end
+  require('workspace_tools.health').check()
+  return table.concat(messages, '\n')
+end
+
+test.it('reports paused automation in health', function(t)
+  workspace.stop()
+  test.contains(health_messages(t, 'warn'), 'paused after a workspace was deleted or stopped')
+end)
+
+test.it('distinguishes current and persisted skips in health', function(t)
+  skips.no_ui(t)
+  exit()
+  store.write_diagnostic({ time = os.time(), reason = 'file_arguments' })
+  local info = health_messages(t, 'info')
+  test.contains(info, 'last automatic save was skipped')
+  test.contains(info, 'last recorded automatic save was skipped')
+end)
+
+local function redirect(t, destination)
+  helpers.provider(t, {
+    name = 'redirect',
+    before_save = function(ctx)
+      if ctx.reason == 'exit_save' then
+        vim.api.nvim_set_current_dir(destination)
+      end
+    end,
+  })
+end
+
+test.it('uses the provider-selected directory only for exit saves', function(t)
+  local destination = t:tempdir()
+  redirect(t, destination)
+  local reasons = {}
+  workspace.setup({
+    directory = project.directory,
+    auto_save = true,
+    hooks = { pre_save = {
+      function(_, ctx)
+        table.insert(reasons, ctx.reason)
+      end,
+    } },
+  })
+  test.eq(project.cwd, assert(workspace.save()).cwd)
+  test.eq(destination, exit().active.cwd)
+  test.eq({ 'manual_save', 'exit_save' }, reasons)
+  assert(store.read(store.id(destination, '')))
+end)
+
+test.it('checks suppression after redirection before running hooks', function(t)
+  local suppressed = t:tempdir()
+  redirect(t, suppressed)
+  local called = false
+  workspace.setup({
+    directory = project.directory,
+    auto_save = true,
+    suppressed_dirs = { suppressed },
+    hooks = { pre_save = {
+      function()
+        called = true
+      end,
+    } },
+  })
+  test.eq('suppressed_directory', exit().last_skip_reason)
+  test.falsy(called)
+  test.is_nil(store.read(store.id(suppressed, '')))
+  test.eq(0, notifications:count())
+end)
+
+test.run()

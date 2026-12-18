@@ -1,32 +1,46 @@
 # Testing
 
-Run from any directory with `sh /path/to/checkout/tests/run.sh`. Python 3.9+
-and Neovim are required; `NVIM_BIN` selects the executable (`NVIM` is an RPC
-address inside Neovim jobs and is not an executable override).
+Use Neovim 0.13+, Python 3.9+ and a sibling base-tools.nvim checkout.
+Set `NVIM_BIN` to select a different Neovim or `BASE_TOOLS_PATH` to override
+the base-tools path. Run these commands from the repository root.
 
 ```sh
-sh tests/run.sh                     # Default offline suites
-sh tests/run.sh --list              # List selected registered commands
-sh tests/run.sh --check             # Reject missing or unregistered test files
-sh tests/run.sh unit --filter setup # Focus on a named case
-sh tests/run.sh --keep              # Keep successful runs as well as failures
-sh tests/run.sh --output /tmp/new-test-run # New, retained artifact directory
+sh tests/run.sh unit                   # Fast headless checks
+sh tests/run.sh unit --filter session  # Session behavior and byte preservation
+sh tests/run.sh ui                     # Real terminal and startup/exit behavior
+sh tests/run.sh integration            # task-tools and selection-tools
+sh tests/run.sh                        # Unit and UI suites
+sh tests/run.sh all --locked           # All suites with pinned dependencies
+sh tests/run.sh --check                # Check test registration
 ```
 
-Available suites: `ui`, `unit`. Default suites: `unit`, `ui`.
-Select a suite explicitly, or use a comma-separated list. `all` includes offline
-and cross-plugin suites, including parser suites; it excludes `acceptance*`,
-`compatibility` and benchmarks. Nonselected suites are printed, not silently
-counted as passed. Explicitly selected cases fail when their required fixtures
-or tools are missing. Install dependencies separately; running tests never
-downloads plugins, parsers or language servers.
+## Adding a test
 
-`tests/cases.json` is the executable source of truth. Every Lua/Python/shell file
-under `tests/` must be registered as a case, named support fixture or documented
-manual check. Keep benchmark, interactive-terminal, historical-configuration
-and network acceptance checks out of the default suites. Configuration-specific
-keys, selections and cross-plugin workflows also belong in the configuration
-repository's integration suite.
+Use `base_tools.test` in a headless script. Each `test.it` should arrange its
+own state. The runner starts a fresh editor per script. Within a script,
+`helpers.workspace(t)` creates a temporary project, configures the plugin
+with auto-save off and cleans up the editor when the case finishes.
+
+```lua
+local test = require('base_tools.test')
+local helpers = dofile('tests/helpers.lua')
+local workspace = require('workspace_tools')
+
+test.it('saves the current directory', function(t)
+  local project = helpers.workspace(t)
+  helpers.edit('one.txt')
+  test.eq(project.cwd, assert(workspace.save()).cwd)
+end)
+
+test.run()
+```
+
+Register new scripts in `tests/cases.json`. Keep cross-plugin cases in
+`tests/integration/` and real input or process lifecycle cases in `tests/tui/`.
+The UI suite runs the builtin picker and also exercises selection-tools when
+present. The integration suite requires both sibling plugins.
+
+## Running and debugging
 
 Every registered case gets a fresh process, data/config/cache/state/runtime and
 temporary directories. Independent failures do not prevent later cases from

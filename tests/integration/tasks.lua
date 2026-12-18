@@ -1,18 +1,12 @@
 local test = require('base_tools.test')
 
-test.it('restores task definitions without spawning jobs', function()
+test.it('restores task definitions without spawning jobs', function(t)
   local root = vim.fn.getcwd()
-  if vim.fn.isdirectory(root .. '/../task-tools.nvim') == 0 then
-    test.skip('optional sibling task-tools integration')
-  end
   vim.opt.rtp:prepend(root)
   vim.opt.rtp:append(root .. '/../task-tools.nvim')
-  local directory = assert(vim.env.WORKSPACE_TEST_DIR) .. '/tasks'
-  vim.fn.mkdir(directory, 'p')
-  directory = assert(vim.uv.fs_realpath(directory))
-  vim.fn.writefile({ 'fixture' }, directory .. '/one.txt')
-  vim.api.nvim_set_current_dir(directory)
-  vim.cmd.edit(vim.fn.fnameescape(directory .. '/one.txt'))
+  local directory = t:tempdir()
+  t:chdir(directory)
+  t:edit(t:write_file(directory .. '/one.txt', { 'fixture' }))
   local tasks = require('task_tools')
   tasks.setup({ open = false })
   local workspace = require('workspace_tools')
@@ -41,9 +35,9 @@ test.it('restores task definitions without spawning jobs', function()
     },
   })
   local id = assert(tasks.run({ name = 'build fixture', cmd = { 'sh', '-c', 'printf task-done' }, cwd = directory }))
-  assert(vim.wait(2000, function()
+  test.wait(function()
     return tasks.get(id).status == 'success'
-  end))
+  end, { timeout = 2000, message = 'task did not finish' })
   local entry, err = workspace.save({ name = 'tasks fixture' })
   assert(entry, err)
   assert(vim.fn.filereadable(sidecar(entry)) == 1)

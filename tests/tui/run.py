@@ -14,10 +14,10 @@ import tempfile
 import termios
 import time
 
-ROOT = Path(__file__).resolve().parent.parent
+ROOT = Path(__file__).resolve().parents[2]
 
 
-def run(directory, case, script="tui", argv=()):
+def run(directory, case, script="picker", argv=()):
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 30, 110, 0, 0))
     env = dict(os.environ, TERM="xterm-256color", NVIM_NOTTYFAST="1", WORKSPACE_TEST_DIR=str(directory),
@@ -26,7 +26,7 @@ def run(directory, case, script="tui", argv=()):
     for file in ("stage", "result"):
         (directory / file).unlink(missing_ok=True)
     process = subprocess.Popen([env.get("NVIM_BIN", "nvim"), "-u", "NONE", "-n", "-i", "NONE",
-                                "--cmd", f"lua dofile('tests/{script}.lua')", *argv],
+                                "--cmd", f"lua dofile('tests/tui/{script}.lua')", *argv],
                                cwd=ROOT, env=env, stdin=slave, stdout=slave, stderr=slave)
     os.close(slave)
     handled, output = set(), bytearray()
@@ -55,7 +55,7 @@ def run(directory, case, script="tui", argv=()):
         assert process.poll() is not None, "timeout " + case + " " + repr(handled)
         result = (directory / "result").read_text() if (directory / "result").exists() else ""
         assert process.returncode == 0, result + output.decode(errors="replace")[-4000:]
-        if script == "tui" or case in {"restore", "late", "default", "directory_arg"}:
+        if script == "picker" or case in {"restore", "late", "default", "directory_arg"}:
             assert result.startswith("PASS"), result + output.decode(errors="replace")[-4000:]
             print(result.strip())
     except Exception:
@@ -71,6 +71,7 @@ def run(directory, case, script="tui", argv=()):
 def main():
     for case in ("builtin", "selection"):
         if case == "selection" and not (ROOT.parent / "selection-tools.nvim").is_dir():
+            print("SKIP selection TUI (missing selection-tools.nvim)")
             continue
         with tempfile.TemporaryDirectory(prefix="workspace-tui-") as temp:
             run(Path(temp), case)
