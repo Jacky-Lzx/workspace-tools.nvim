@@ -43,8 +43,6 @@ nvim -l tests/run.lua tui/picker
 nvim -l tests/run.lua all --output /tmp/new-workspace-test-results
 ```
 
-Behaviour shared with `task-tools.nvim` and `git-tools.nvim` is covered by
-their own suites.
 The runner retains logs and `summary.json` on failure.
 Use `--keep` to retain successful results or `--output` to provide a new directory.
 

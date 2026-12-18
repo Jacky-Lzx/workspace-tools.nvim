@@ -204,7 +204,7 @@ the operation after already-prepared providers are torn down. After-callback
 errors are reported without hiding the primary failure. `owns_buffer` marks
 plugin-owned buffers so they are exempt from the modified buffer guard and
 old-buffer cleanup. `ctx.sidecar(name)` returns a private workspace-scoped
-path for plugin state, such as task definitions. When workspace-tools is
+path for plugin state. When workspace-tools is
 loaded lazily, integrations can wait for `User WorkspaceToolsReady` before
 registering. It is emitted for the first `setup()` and whenever the
 configuration changes; repeating `setup()` with identical options does not
@@ -291,8 +291,8 @@ ordinary files, paused) stay in `status()` only.
 
 Hooks receive a metadata copy. Pre-hooks can abort the operation by returning
 false or raising an error. Post-hooks run after the action has committed;
-failures are reported without undoing the action. For task persistence, see
-|workspace-tools-integrations|. No personal config module is required.
+failures are reported without undoing the action. No personal config module
+is required.
 
 ==============================================================================
 SEARCH                                                *workspace-tools-search*
@@ -318,16 +318,6 @@ notifications and Lua-formatted output for `:WorkspaceTools info` and
 Neovim's default displays plain text.
 Operation notifications use the title workspace-tools; Info uses
 workspace-tools.nvim.
-
-`task-tools.nvim`: User-configured hooks can save/load task definitions in sidecar
-files keyed by `entry.id`, without restarting processes. Without these hooks,
-only the native editing session is restored. If removing task-tools, remove or
-guard its hooks too; calls to a missing plugin can fail the operation.
-
-`git-tools.nvim`: GitTools registers its own session provider when both plugins
-are loaded. On exit, automatic save closes Compare tabs before capturing the
-editing layout. If the comparison tabs cannot close safely, the previous
-session is kept. Manual saves keep the current layout.
 
 ==============================================================================
 STORAGE                                              *workspace-tools-storage*
@@ -357,8 +347,7 @@ BEHAVIOR                                            *workspace-tools-behavior*
 Native `:mksession` stores file paths, tabs, windows, views and folds; it does
 not store unsaved file contents. Restore refuses any modified buffer. Save
 current layout explicitly before switching if needed. Excluded filetypes are
-closed before saving. Defaults omit terminals, jobs, plugin floats and task
-output. For task persistence, see |workspace-tools-integrations|.
+closed before saving. Defaults omit terminals, jobs and plugin floats.
 
 Native restoration is not transactional: if sourcing fails, partial window and
 buffer changes may remain. Automatic saving is then blocked. On success old
@@ -398,8 +387,7 @@ default workspace, including setup after |VimEnter|, and does not watch
 Hooks receive copied metadata and a context with `reason`; pre-hooks can abort
 the operation. Post-hooks run after the action and cannot roll it back. Session
 providers get paired before/after callbacks; their after callbacks run even
-when capture or restore fails. For task persistence, see
-|workspace-tools-integrations|. `list()` returns entries plus corrupt-record
+when capture or restore fails. `list()` returns entries plus corrupt-record
 errors without hiding valid history.
 
 Each SHA-256-named JSON record stores metadata and a Base64 native session.
