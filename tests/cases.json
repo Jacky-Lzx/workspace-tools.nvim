@@ -79,7 +79,7 @@
       "timeout": 90
     },
     {
-      "name": "core",
+      "name": "store",
       "suite": "unit",
       "command": [
         "{nvim}",
@@ -89,14 +89,47 @@
         "-i",
         "NONE",
         "-l",
-        "tests/core.lua"
+        "tests/store.lua"
       ],
       "files": [
-        "tests/core.lua"
+        "tests/store.lua"
       ],
-      "env": {
-        "WORKSPACE_TEST_DIR": "{tmp}"
-      },
+      "timeout": 90
+    },
+    {
+      "name": "session",
+      "suite": "unit",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "-l",
+        "tests/session.lua"
+      ],
+      "files": [
+        "tests/session.lua"
+      ],
+      "timeout": 90
+    },
+    {
+      "name": "picker",
+      "suite": "unit",
+      "command": [
+        "{nvim}",
+        "--headless",
+        "-u",
+        "NONE",
+        "-i",
+        "NONE",
+        "-l",
+        "tests/picker.lua"
+      ],
+      "files": [
+        "tests/picker.lua"
+      ],
       "timeout": 90
     },
     {
