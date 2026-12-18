@@ -67,9 +67,7 @@ end
 
 ---Create the bundle directory when it is missing.
 function M.prepare()
-  -- Vim expects a numeric `prot`, but the generated annotation types it as a string.
-  ---@diagnostic disable-next-line: param-type-mismatch
-  assert(vim.fn.mkdir(M.directory(), 'p', 448) == 1 or vim.fn.isdirectory(M.directory()) == 1, 'cannot create store')
+  assert(file.ensure_directory(M.directory(), { mode = 448 }))
 end
 
 local diagnostic_file = 'last-exit.log'
