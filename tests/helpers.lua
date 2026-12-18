@@ -37,4 +37,11 @@ function M.edit(name, lines)
   return api.nvim_get_current_buf()
 end
 
+function M.provider(t, spec)
+  local handle = require('workspace_tools').register_session_provider(spec)
+  t:defer(function()
+    handle:remove()
+  end)
+end
+
 return M

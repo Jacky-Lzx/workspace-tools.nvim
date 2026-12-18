@@ -1,246 +1,176 @@
 local test = require('base_tools.test')
+local helpers = dofile('tests/helpers.lua')
+local workspace = require('workspace_tools')
+local store = require('workspace_tools.store')
+local project, notifications
 
-test.it('coalesces exit saves and reports failures', function()
-  local root = vim.fn.getcwd()
-  vim.opt.rtp:prepend(root)
-  local workspace = require('workspace_tools')
-  local store = require('workspace_tools.store')
-  local health = require('workspace_tools.health')
-  local notify = require('workspace_tools.notify')
-  local temp = store.normalize(assert(vim.env.WORKSPACE_TEST_DIR))
-  local project = temp .. '/exit-project'
-  vim.fn.mkdir(project, 'p')
-  vim.fn.writefile({ 'one' }, project .. '/one.txt')
-  vim.fn.writefile({ 'two' }, project .. '/two.txt')
-  vim.api.nvim_set_current_dir(project)
-
-  local notifications = {}
-  local send = notify.send
-  ---@diagnostic disable-next-line: duplicate-set-field
-  notify.send = function(message, level)
-    notifications[#notifications + 1] = { message = message, level = level }
-  end
-  local list_uis = vim.api.nvim_list_uis
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.api.nvim_list_uis = function()
+test.before_each(function(t)
+  project = helpers.workspace(t, { auto_save = true })
+  helpers.edit('one.txt')
+  notifications = t:stub(require('workspace_tools.notify'), 'send')
+  t:stub(vim.api, 'nvim_list_uis', function()
     return { {} }
-  end
+  end)
+end)
 
-  local function status()
-    return workspace.status()
-  end
-  local function exec(event)
-    vim.api.nvim_exec_autocmds(event, { group = 'WorkspaceTools' })
-  end
-  -- QuitPre and VimLeavePre coalesce saves within half a second. Tests need a
-  -- later quit attempt to exercise a new save.
-  local function next_attempt()
-    vim.wait(600)
-  end
+local function exit(event)
+  vim.api.nvim_exec_autocmds(event or 'VimLeavePre', { group = 'WorkspaceTools' })
+  return workspace.status()
+end
 
-  workspace.setup({ directory = temp .. '/state', auto_save = true, auto_restore = false })
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  local id = store.id(project, '')
+test.it('coalesces exit events for less than half a second', function(t)
+  local micros = 0
+  t:stub(vim.uv, 'gettimeofday', function()
+    return 1700000000, micros
+  end)
+  local writes = t:spy(store, 'write')
+  local status = exit('QuitPre')
+  local entry = assert(store.read(store.id(project.cwd, '')))
+  test.eq({ project.cwd .. '/one.txt' }, entry.files)
+  test.is_nil(status.last_skip_reason)
+  test.is_nil(status.last_error)
+  test.eq(1, writes:count())
+  micros = 499999
+  exit()
+  test.eq(1, writes:count())
+  micros = 500000
+  exit()
+  test.eq(2, writes:count())
+end)
 
-  -- QuitPre records the layout before :qa checks modified buffers.
-  exec('QuitPre')
-  local entry = assert(store.read(id))
-  assert(vim.deep_equal(entry.files, { project .. '/one.txt' }), vim.inspect(entry.files))
-  assert(status().last_skip_reason == nil, status().last_skip_reason)
-  assert(status().last_error == nil, status().last_error)
+test.it('does not save when closing a single split', function()
+  vim.cmd('split two.txt')
+  exit('QuitPre')
+  test.is_nil(store.read(store.id(project.cwd, '')))
+end)
 
-  -- The VimLeavePre fallback does not save the same quit twice.
-  local updated = entry.updated_at
-  exec('VimLeavePre')
-  assert(store.read(id).updated_at == updated, 'exit save was repeated for one quit')
-
-  -- Closing one of several ordinary windows is not an exit.
-  next_attempt()
-  vim.cmd('split ' .. vim.fn.fnameescape(project .. '/two.txt'))
-  local split_updated = store.read(id).updated_at
-  exec('QuitPre')
-  assert(store.read(id).updated_at == split_updated, 'split close replaced the workspace')
-  vim.cmd('only')
-
-  -- Skips are retained with a machine-readable reason.
-  next_attempt()
-  workspace.stop()
-  exec('VimLeavePre')
-  assert(status().last_skip_reason == 'stopped', status().last_skip_reason)
-  assert(store.read_diagnostic() == nil, 'an expected skip must not be persisted')
-  workspace.start()
-
-  next_attempt()
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.api.nvim_list_uis = function()
-    return {}
-  end
-  exec('VimLeavePre')
-  assert(status().last_skip_reason == 'no_ui', status().last_skip_reason)
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.api.nvim_list_uis = function()
-    return { {} }
-  end
-
-  next_attempt()
-  workspace.setup({ directory = temp .. '/state', auto_save = true, suppressed_dirs = { project } })
-  exec('VimLeavePre')
-  assert(status().last_skip_reason == 'suppressed_directory', status().last_skip_reason)
-  workspace.setup({ directory = temp .. '/state', auto_save = true })
-
-  next_attempt()
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    if vim.bo[buf].buflisted then
-      vim.bo[buf].buflisted = false
+local skips = {
+  stopped = function()
+    workspace.stop()
+  end,
+  no_ui = function(t)
+    t:stub(vim.api, 'nvim_list_uis', function()
+      return {}
+    end)
+  end,
+  suppressed_directory = function()
+    workspace.setup({ directory = project.directory, auto_save = true, suppressed_dirs = { project.cwd } })
+  end,
+  no_files = function()
+    vim.bo.buflisted = false
+  end,
+}
+for _, reason in ipairs({ 'stopped', 'no_ui', 'suppressed_directory', 'no_files' }) do
+  test.it('reports an exit skip for ' .. reason, function(t)
+    skips[reason](t)
+    test.eq(reason, exit().last_skip_reason)
+    test.is_nil(store.read(store.id(project.cwd, '')))
+    if reason == 'stopped' then
+      test.is_nil(store.read_diagnostic())
     end
-  end
-  exec('VimLeavePre')
-  assert(status().last_skip_reason == 'no_files', status().last_skip_reason)
+  end)
+end
 
-  -- A provider can cancel without writing, and the cancellation is visible.
-  next_attempt()
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  local cancelling = workspace.register_session_provider({
-    name = 'exit-save-cancel',
+test.it('persists provider cancellation', function(t)
+  helpers.provider(t, {
+    name = 'cancel',
     before_save = function(ctx)
       if ctx.reason == 'exit_save' then
         ctx.cancelled = true
       end
     end,
   })
-  exec('VimLeavePre')
-  assert(status().last_skip_reason == 'cancelled', status().last_skip_reason)
-  assert(store.read_diagnostic().reason == 'cancelled', 'a cancelled save must be persisted')
-  cancelling:remove()
+  test.eq('cancelled', exit().last_skip_reason)
+  test.eq('cancelled', store.read_diagnostic().reason)
+end)
 
-  -- A capture failure is retained and notified; a successful manual save clears it.
-  next_attempt()
-  workspace.setup({ directory = temp .. '/state', auto_save = true, sessionoptions = 'invalid' })
-  local before_notifications = #notifications
-  exec('VimLeavePre')
-  assert(status().last_error and status().last_error ~= '', 'capture failure was not retained')
-  assert(#notifications == before_notifications + 1, 'capture failure was not notified')
-  local diagnostic = assert(store.read_diagnostic())
-  assert(diagnostic.error == status().last_error, vim.inspect(diagnostic))
-  workspace.setup({ directory = temp .. '/state', auto_save = true })
+test.it('notifies on capture failure and clears diagnostics after manual save', function()
+  workspace.setup({ directory = project.directory, auto_save = true, sessionoptions = 'invalid' })
+  local err = exit().last_error
+  assert(err and err ~= '')
+  test.eq(1, notifications:count())
+  test.eq(err, store.read_diagnostic().error)
+  workspace.setup({ directory = project.directory, auto_save = true })
   assert(workspace.save())
-  assert(status().last_error == nil, status().last_error)
-  assert(store.read_diagnostic() == nil, 'successful save did not clear the persisted diagnostic')
+  test.is_nil(workspace.status().last_error)
+  test.is_nil(store.read_diagnostic())
+end)
 
-  -- Health reports stopped automatic operations and the last skipped save.
-  local records = {}
-  local original_health = vim.health
-  -- The stub mirrors the real `vim.health` signatures so the plugin keeps type-checking.
-  vim.health = {
-    start = function(_) end,
-    ok = function(message)
-      records[#records + 1] = { level = 'ok', message = message }
-    end,
-    info = function(message)
-      records[#records + 1] = { level = 'info', message = message }
-    end,
-    warn = function(message, ...)
-      records[#records + 1] = { level = 'warn', message = message }
-    end,
-    error = function(message, ...)
-      records[#records + 1] = { level = 'error', message = message }
-    end,
-  }
+local function health_messages(t, level)
+  local messages = {}
+  for _, name in ipairs({ 'start', 'ok', 'info', 'warn', 'error' }) do
+    t:stub(vim.health, name, function(message)
+      if name == level then
+        table.insert(messages, message)
+      end
+    end)
+  end
+  require('workspace_tools.health').check()
+  return table.concat(messages, '\n')
+end
+
+test.it('reports paused automation in health', function(t)
   workspace.stop()
-  health.check()
-  local stopped = false
-  for _, record in ipairs(records) do
-    if record.level == 'warn' and record.message:find('paused after a workspace was deleted or stopped', 1, true) then
-      stopped = true
-    end
-  end
-  assert(stopped, 'health did not report stopped automatic saving')
-  workspace.start()
+  test.contains(health_messages(t, 'warn'), 'paused after a workspace was deleted or stopped')
+end)
 
-  next_attempt()
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.api.nvim_list_uis = function()
-    return {}
-  end
-  exec('VimLeavePre')
-  ---@diagnostic disable-next-line: duplicate-set-field
-  vim.api.nvim_list_uis = function()
-    return { {} }
-  end
-  records = {}
-  health.check()
-  local skipped = false
-  for _, record in ipairs(records) do
-    if record.level == 'info' and record.message:find('last automatic save was skipped', 1, true) then
-      skipped = true
-    end
-  end
-  assert(skipped, 'health did not report the last skipped save')
-
-  -- A diagnostic from an earlier process is still visible on the next start.
+test.it('distinguishes current and persisted skips in health', function(t)
+  skips.no_ui(t)
+  exit()
   store.write_diagnostic({ time = os.time(), reason = 'file_arguments' })
-  records = {}
-  health.check()
-  local persisted = false
-  for _, record in ipairs(records) do
-    if record.level == 'info' and record.message:find('last recorded automatic save was skipped', 1, true) then
-      persisted = true
-    end
-  end
-  assert(persisted, 'health did not report the persisted diagnostic')
-  store.clear_diagnostic()
-  vim.health = original_health
+  local info = health_messages(t, 'info')
+  test.contains(info, 'last automatic save was skipped')
+  test.contains(info, 'last recorded automatic save was skipped')
+end)
 
-  -- Exit saves resolve cwd after before_save providers and recheck suppression.
-  local destination = temp .. '/provider-project'
-  local suppressed = temp .. '/suppressed-project'
-  vim.fn.mkdir(destination, 'p')
-  vim.fn.mkdir(suppressed, 'p')
-  local return_to
-  local exit_provider = workspace.register_session_provider({
-    name = 'exit-save-cwd',
+local function redirect(t, destination)
+  helpers.provider(t, {
+    name = 'redirect',
     before_save = function(ctx)
       if ctx.reason == 'exit_save' then
-        vim.api.nvim_set_current_dir(return_to)
+        vim.api.nvim_set_current_dir(destination)
       end
     end,
   })
+end
+
+test.it('uses the provider-selected directory only for exit saves', function(t)
+  local destination = t:tempdir()
+  redirect(t, destination)
   local reasons = {}
   workspace.setup({
-    directory = temp .. '/state',
+    directory = project.directory,
+    auto_save = true,
+    hooks = { pre_save = {
+      function(_, ctx)
+        table.insert(reasons, ctx.reason)
+      end,
+    } },
+  })
+  test.eq(project.cwd, assert(workspace.save()).cwd)
+  test.eq(destination, exit().active.cwd)
+  test.eq({ 'manual_save', 'exit_save' }, reasons)
+  assert(store.read(store.id(destination, '')))
+end)
+
+test.it('checks suppression after redirection before running hooks', function(t)
+  local suppressed = t:tempdir()
+  redirect(t, suppressed)
+  local called = false
+  workspace.setup({
+    directory = project.directory,
     auto_save = true,
     suppressed_dirs = { suppressed },
-    hooks = {
-      pre_save = {
-        function(_, ctx)
-          reasons[#reasons + 1] = ctx.reason
-        end,
-      },
-    },
+    hooks = { pre_save = {
+      function()
+        called = true
+      end,
+    } },
   })
-  local manual = assert(workspace.save())
-  assert(reasons[1] == 'manual_save' and manual.cwd == project)
-  return_to = destination
-  next_attempt()
-  exec('VimLeavePre')
-  assert(reasons[2] == 'exit_save')
-  assert(status().active.cwd == destination, 'exit save should use the provider-selected cwd')
-  assert(store.read(store.id(destination, '')))
-
-  vim.api.nvim_set_current_dir(project)
-  return_to = suppressed
-  local notification_count = #notifications
-  next_attempt()
-  exec('VimLeavePre')
-  assert(#reasons == 2, 'suppressed exit save should skip pre_save')
-  assert(not store.read(store.id(suppressed, '')), 'exit save must respect the selected cwd suppression')
-  assert(status().last_skip_reason == 'suppressed_directory', 'exit skip reason not retained')
-  assert(#notifications == notification_count)
-  exit_provider:remove()
-
-  notify.send = send
-  vim.api.nvim_list_uis = list_uis
-  workspace.dispose()
+  test.eq('suppressed_directory', exit().last_skip_reason)
+  test.falsy(called)
+  test.is_nil(store.read(store.id(suppressed, '')))
+  test.eq(0, notifications:count())
 end)
 
 test.run()
