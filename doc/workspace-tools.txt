@@ -237,9 +237,7 @@ Defaults passed to `require('workspace_tools').setup()`: >lua
       -- Legacy fallback: close these filetype buffers before saving.
       -- {} closes none. Modified matching buffers cause the save to fail.
       -- Prefer |workspace-tools-providers| for UI that must be reopened.
-      close_filetypes_on_save = {
-        'checkhealth', 'tasktools', 'tasktoolsoutput',
-      },
+      close_filetypes_on_save = { 'checkhealth' },
       -- Comma-separated native flags; see :help 'sessionoptions'.
       -- Defaults retain buffers, cwd, folds, tabs, window sizes/position,
       -- and buffer/window options. Add or remove flags to change scope.

@@ -24,7 +24,7 @@ jobs:
           token: ${{ github.token }}
           version: v2.6.0
           args: --check lua tests
-      - name: Run unit, UI and integration suites
+      - name: Run unit and UI suites
         run: nvim -l tests/run.lua all --remote --output "$RUNNER_TEMP/test-results"
       - uses: actions/upload-artifact@v6
         if: always()

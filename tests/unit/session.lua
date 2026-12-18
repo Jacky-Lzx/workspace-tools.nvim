@@ -96,12 +96,12 @@ test.it('canonicalizes symlinks and preserves literal path characters', function
   assert(store.normalize(temp .. '/literal$HOME') == temp .. '/literal$HOME')
 end)
 
-test.it('excludes disposable task windows', function(t)
-  helpers.workspace(t)
+test.it('excludes buffers with configured filetypes', function(t)
+  helpers.workspace(t, { close_filetypes_on_save = { 'disposable' } })
   helpers.edit('one.txt')
   vim.cmd('new')
   local transient = vim.api.nvim_get_current_buf()
-  vim.bo[transient].filetype = 'tasktoolsoutput'
+  vim.bo[transient].filetype = 'disposable'
   vim.bo[transient].buftype = 'nofile'
   assert(workspace.save())
   assert(not vim.api.nvim_buf_is_valid(transient))

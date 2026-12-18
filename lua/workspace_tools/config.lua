@@ -9,7 +9,7 @@ return require('base_tools.config').new({
   auto_restore = { default = false, validate = validators.type('boolean') },
   suppressed_dirs = { default = { '~/', '~/Projects', '~/Downloads', '/' }, replace = true, validate = strings },
   close_filetypes_on_save = {
-    default = { 'checkhealth', 'tasktools', 'tasktoolsoutput' },
+    default = { 'checkhealth' },
     replace = true,
     validate = strings,
   },

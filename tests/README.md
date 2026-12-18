@@ -12,23 +12,16 @@ Run the full CI suite from the repository root. No setup step is needed.
 nvim -l tests/run.lua all --remote
 ```
 
-Each remote test run fetches the current default branch HEAD of `base-tools.nvim`,
-`selection-tools.nvim` and `task-tools.nvim` into a fresh temporary directory.
-It ignores sibling checkouts and `BASE_TOOLS_PATH`.
-A fetch failure stops the run.
+Each remote test run fetches the current default branch HEAD of `base-tools.nvim`
+into a fresh temporary directory. It ignores sibling checkouts and
+`BASE_TOOLS_PATH`. A fetch failure stops the run.
 Successful runs remove the checkouts unless you pass `--keep`.
 Failed runs leave them at the printed path.
 
 The console and `summary.json` record the resolved commit IDs.
-To reproduce a run, temporarily replace each repository string in [run.lua](run.lua)
-with a table such as `{ repository = 'Jacky-Lzx/task-tools.nvim', revision = '<full SHA>' }`
+To reproduce a run, temporarily replace the repository string in [run.lua](run.lua)
+with a table such as `{ repository = 'Jacky-Lzx/base-tools.nvim', revision = '<full SHA>' }`
 using the recorded 40-character SHA, then rerun with `--remote`.
-The runner is implicit. To reproduce its version too, add this entry to
-the `fixtures` table with the SHA reported for base-tools.nvim.
-
-```lua
-['base-tools.nvim'] = { repository = 'Jacky-Lzx/base-tools.nvim', revision = '<full SHA>' },
-```
 
 ## Local development
 
@@ -36,9 +29,7 @@ Local tests use sibling working copies, including uncommitted changes.
 Set `BASE_TOOLS_PATH` to override the sibling base-tools path. Run
 `nvim -l tests/run.lua fixtures` to install missing siblings without
 updating existing ones. Use `--locked` only with explicitly pinned, clean
-local dependencies. The default suites are unit and tui. The builtin
-picker always runs in the TUI suite. Its selection-tools counterpart skips
-when the sibling checkout is absent.
+local dependencies. The default suites are unit and tui.
 
 ```sh
 nvim -l tests/run.lua
@@ -47,12 +38,11 @@ nvim -l tests/run.lua --check
 nvim -l tests/run.lua unit
 nvim -l tests/run.lua unit/session --filter "modified text"
 nvim -l tests/run.lua tui/picker
-nvim -l tests/run.lua integration
 nvim -l tests/run.lua all --output /tmp/new-workspace-test-results
 ```
 
-The integration suite exercises `selection-tools` and `task-tools`.
-Select `integration/tasks` or `integration/selection` to run just one of them.
+Behaviour shared with `selection-tools.nvim`, `task-tools.nvim` and
+`git-tools.nvim` is covered by their own suites.
 The runner retains logs and `summary.json` on failure.
 Use `--keep` to retain successful results or `--output` to provide a new directory.
 
@@ -70,7 +60,7 @@ nvim -l ../base-tools.nvim/scripts/update-bootstrap.lua .
 
 ## Adding a test
 
-Place a Lua script under `tests/unit/`, `tests/integration/` or `tests/tui/`.
+Place a Lua script under `tests/unit/` or `tests/tui/`.
 Discovery is automatic. Keep helpers outside these directories. Every file
 runs in a separate Neovim process with isolated XDG directories. Cases within
 a file share the editor. Use a new workspace for each case.
