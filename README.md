@@ -1,6 +1,6 @@
 # workspace-tools.nvim
 
-Save editing workspaces and search their restoration history.
+Save and restore workspaces.
 
 ## Features
 
@@ -9,9 +9,8 @@ Save editing workspaces and search their restoration history.
 
 ## Requirements
 
-Neovim **0.12+** and `Jacky-Lzx/base-tools.nvim` 0.1.x (at least 0.1.25) are required. See
-[plugin integrations and fallbacks](doc/workspace-tools.txt)
-(`:help workspace-tools-integrations`).
+Neovim **0.12+** and [base-tools.nvim](https://github.com/Jacky-Lzx/base-tools.nvim) 0.1.x (at least 0.1.25) are required.
+See [plugin integrations and fallbacks](doc/workspace-tools.txt) (`:help workspace-tools-integrations`).
 
 ## Installation
 
@@ -29,31 +28,23 @@ With lazy.nvim:
 }
 ```
 
-Or put this repository and base-tools.nvim on `runtimepath`, then call:
-
-```lua
-require("workspace_tools").setup({})
-```
-
 ## Usage
 
-Call `require("workspace_tools").setup({})` to register `:WorkspaceTools` and
-configure automatic operations. Default setup saves on exit. Set
-`auto_restore = true` to restore at startup. Save or discard modified buffers
-before restoring.
+Call `require("workspace_tools").setup({})` to register `:WorkspaceTools` and configure automatic operations.
+Default setup saves on exit.
+Set `auto_restore = true` to restore at startup.
+Save or discard modified buffers before restoring.
 
 Open the command menu with `:WorkspaceTools`, or run a subcommand directly.
 
 ```vim
-:WorkspaceTools save Review
+:WorkspaceTools save [name]
 :WorkspaceTools search
 :WorkspaceTools info
 :WorkspaceTools info_all
 ```
 
-Use `info` for the current workspace and `info_all` for all saved workspaces
-and diagnostics. Both show timestamps as local date-times with their age and
-list files inside each workspace directory as relative paths.
+Use `info` for the current workspace and `info_all` for all saved workspaces and diagnostics.
 
 ## Documentation
 
