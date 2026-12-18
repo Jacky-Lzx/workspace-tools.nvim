@@ -1,67 +1,84 @@
 vim.opt.rtp:prepend(vim.fn.getcwd())
+local test = require('base_tools.test')
 local workspace = require('workspace_tools')
 local config = require('workspace_tools.config')
 local defaults = config:get()
-local opts = {
-  directory = vim.fn.tempname(),
-  auto_save = false,
-  auto_restore = false,
-  suppressed_dirs = {},
-  close_filetypes_on_save = { 'checkhealth' },
-  picker = function() end,
-  hooks = { pre_save = { function() end } },
-}
-local before = vim.deepcopy(opts)
-workspace.setup(opts)
-assert(vim.deep_equal(opts, before))
-opts.hooks.pre_save[1] = function()
-  error('caller mutated its input')
-end
-local configured = config:get()
-assert(vim.deep_equal(configured.suppressed_dirs, {}))
-assert(vim.deep_equal(configured.close_filetypes_on_save, { 'checkhealth' }))
-assert(configured.picker == before.picker)
-assert(configured.hooks.pre_save[1] == before.hooks.pre_save[1])
-assert(vim.deep_equal(configured.hooks.post_save, {}))
-local snapshot = config:get()
-snapshot.close_filetypes_on_save[1] = 'changed'
-assert(vim.deep_equal(config:get(), configured), 'Changing a snapshot changed live options')
-local handlers = vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' })
-for _, invalid in ipairs({
-  { false, 'options' },
-  { { directory = '' }, 'directory' },
-  { { auto_save = 'yes' }, 'auto_save' },
-  { { auto_restore = 0 }, 'auto_restore' },
-  { { suppressed_dirs = { true } }, 'suppressed_dirs' },
-  { { close_filetypes_on_save = { invalid = true } }, 'close_filetypes_on_save' },
-  { { sessionoptions = false }, 'sessionoptions' },
-  { { picker = 'unknown' }, 'picker' },
-  { { hooks = true }, 'hooks' },
-  { { hooks = { pre_save = { 'bad' } } }, 'hooks.pre_save' },
-}) do
-  local ok, err = pcall(workspace.setup, invalid[1])
-  assert(not ok and err:find(invalid[2], 1, true), err)
-  assert(vim.deep_equal(configured, config:get()), 'Invalid setup replaced configuration')
-  assert(
-    vim.deep_equal(handlers, vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' })),
-    'Invalid setup removed handlers'
-  )
-end
-workspace.setup(before)
-assert(#handlers == #vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' }))
-workspace.disable()
-workspace.disable()
-assert(vim.fn.exists('#WorkspaceTools') == 0)
-assert(vim.fn.exists(':WorkspaceTools') == 2)
-workspace.enable()
-assert(vim.deep_equal(config:get(), configured))
-workspace.dispose()
-workspace.dispose()
-assert(vim.fn.exists('#WorkspaceTools') == 0)
-assert(vim.fn.exists(':WorkspaceTools') == 0)
-assert(vim.deep_equal(config:get(), defaults))
-workspace.setup()
-assert(vim.fn.exists(':WorkspaceTools') == 2)
-assert(vim.deep_equal(config:get(), defaults))
-workspace.dispose()
-print('Workspace lifecycle: configuration isolation, invalid setup, repeat setup, disable/enable and disposal passed')
+
+test.describe('workspace.setup', function()
+  local opts, configured
+  test.before_each(function(t)
+    opts = {
+      directory = t:tempdir(),
+      auto_save = false,
+      auto_restore = false,
+      suppressed_dirs = {},
+      close_filetypes_on_save = { 'checkhealth' },
+      picker = 'builtin',
+      hooks = { pre_save = { function() end } },
+    }
+    local before = vim.deepcopy(opts)
+    t:defer(workspace.dispose)
+    workspace.setup(opts)
+    test.eq(before, opts)
+    configured = config:get()
+  end)
+
+  test.it('isolates user options and returned snapshots', function()
+    local hook = opts.hooks.pre_save[1]
+    opts.hooks.pre_save[1] = function()
+      error('caller mutated its input')
+    end
+    test.eq({}, configured.suppressed_dirs)
+    test.eq({ 'checkhealth' }, configured.close_filetypes_on_save)
+    test.eq(opts.picker, configured.picker)
+    test.same_ref(hook, config:get().hooks.pre_save[1])
+    test.eq({}, configured.hooks.post_save)
+    local snapshot = config:get()
+    snapshot.close_filetypes_on_save[1] = 'changed'
+    test.eq(configured, config:get(), 'Changing a snapshot changed live options')
+  end)
+
+  test.it('keeps configuration and handlers after invalid setup', function()
+    local handlers = vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' })
+    for _, invalid in ipairs({
+      { false, 'options' },
+      { { directory = '' }, 'directory' },
+      { { auto_save = 'yes' }, 'auto_save' },
+      { { auto_restore = 0 }, 'auto_restore' },
+      { { suppressed_dirs = { true } }, 'suppressed_dirs' },
+      { { close_filetypes_on_save = { invalid = true } }, 'close_filetypes_on_save' },
+      { { sessionoptions = false }, 'sessionoptions' },
+      { { picker = 'unknown' }, 'picker' },
+      { { hooks = true }, 'hooks' },
+      { { hooks = { pre_save = { 'bad' } } }, 'hooks.pre_save' },
+    }) do
+      test.raises(invalid[2], function()
+        workspace.setup(invalid[1])
+      end)
+      test.eq(configured, config:get(), 'Invalid setup replaced configuration')
+      test.eq(handlers, vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' }), 'Invalid setup removed handlers')
+    end
+  end)
+
+  test.it('supports repeated setup, disable, enable and disposal', function()
+    local handlers = vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' })
+    workspace.setup(opts)
+    test.eq(#handlers, #vim.api.nvim_get_autocmds({ group = 'WorkspaceTools' }))
+    workspace.disable()
+    workspace.disable()
+    test.eq(0, vim.fn.exists('#WorkspaceTools'))
+    test.eq(2, vim.fn.exists(':WorkspaceTools'))
+    workspace.enable()
+    test.eq(configured, config:get())
+    workspace.dispose()
+    workspace.dispose()
+    test.eq(0, vim.fn.exists('#WorkspaceTools'))
+    test.eq(0, vim.fn.exists(':WorkspaceTools'))
+    test.eq(defaults, config:get())
+    workspace.setup()
+    test.eq(2, vim.fn.exists(':WorkspaceTools'))
+    test.eq(defaults, config:get())
+  end)
+end)
+
+test.run()

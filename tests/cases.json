@@ -9,7 +9,7 @@
     "LUA_PATH": "$BASE_TOOLS_PATH/lua/?.lua;$BASE_TOOLS_PATH/lua/?/init.lua;;"
   },
   "requires": [
-    "path:$BASE_TOOLS_PATH/lua/base_tools/init.lua"
+    "path:$BASE_TOOLS_PATH/lua/base_tools/test/init.lua"
   ],
   "cases": [
     {
@@ -231,7 +231,7 @@
   "fixtures": {
     "base-tools.nvim": {
       "repository": "Jacky-Lzx/base-tools.nvim",
-      "revision": "738657dd706f6a43cc223dd1b8c49c583db2beae",
+      "revision": "fed4d065383368e725a894daf21dbd9f2b37b2ac",
       "path": "$BASE_TOOLS_PATH"
     },
     "selection-tools.nvim": {
