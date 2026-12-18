@@ -62,10 +62,11 @@ a manual operation applies the defaults, including automatic saving.
 COMMANDS                                            *workspace-tools-commands*
 
 *:WorkspaceTools*
+
 `:WorkspaceTools [menu]`
-    Choose a workspace action. With selection-tools.nvim, the menu supports
-    fuzzy search. Otherwise it uses `vim.ui.select`. Run any subcommand directly
-    to supply arguments.
+    Choose a workspace action. With `selection-tools.nvim`, the menu supports
+    fuzzy search. Otherwise it uses `vim.ui.select`. Run any subcommand
+    directly to supply arguments.
 
                                                             *:WorkspaceTools-save*
 `:WorkspaceTools save [name]`
@@ -85,10 +86,10 @@ COMMANDS                                            *workspace-tools-commands*
 
                                                           *:WorkspaceTools-delete*
 `:WorkspaceTools delete[!] [target]`
-    Delete the active/default workspace or the given name/ID. Without !,
-    open a confirmation window with Cancel selected. Press y to delete or
-    Esc to cancel. Themes can style the window with the BaseToolsSelectNormal,
-    BaseToolsSelectBorder, BaseToolsSelectTitle and BaseToolsSelectSelected
+    Delete the active/default workspace or the given name/ID. Without `!`,
+    open a confirmation window with Cancel selected. Press `y` to delete or
+    `Esc` to cancel. Themes can style the window with the `BaseToolsSelectNormal`,
+    `BaseToolsSelectBorder`, `BaseToolsSelectTitle` and `BaseToolsSelectSelected`
     highlight groups.
 
                                                             *:WorkspaceTools-stop*
@@ -104,16 +105,15 @@ COMMANDS                                            *workspace-tools-commands*
                                                             *:WorkspaceTools-info*
 `:WorkspaceTools info`
     Show the saved metadata for the active workspace in the current directory,
-    or the unnamed default when no workspace is active there. Timestamps are
-    shown as local date-times with their age, and files inside the workspace
-    directory are shown as relative paths; other files stay absolute.
+    or the unnamed default when no workspace is active there. Files inside the
+    workspace directory are shown as relative paths; other files stay absolute.
 
                                                         *:WorkspaceTools-info_all*
 `:WorkspaceTools info_all`
     Inspect lifecycle state, the storage directory, the last exit-save
     diagnostic, all saved workspace metadata and corrupt-record errors.
-    Timestamps and file paths use the same readable form as
-    |:WorkspaceTools-info|, with each record relative to its own directory.
+    Timestamps and file paths use the same readable form as |:WorkspaceTools-info|,
+    with each record relative to its own directory.
 
 Names may contain spaces. Omitted names refer to the active workspace in the
 current directory, falling back to the unnamed default. Explicitly passing
@@ -139,23 +139,24 @@ API                                                      *workspace-tools-api*
 <
 `save()`, `restore()`, `delete()` and `last()` return metadata on success, or
 `nil, error, level` on failure. Missing saved records return an actionable
-message and `vim.log.levels.WARN`. Other failures default to ERROR when no
+message and `vim.log.levels.WARN`. Other failures default to `ERROR` when no
 level is returned. Commands and picker restoration use the returned level.
-`delete()` does not confirm; the Ex command provides confirmation.
-`list()` returns metadata and a list of corrupt-record errors. Corrupt records
-do not hide valid history. Metadata includes `id`, `name`, `cwd`, `files`,
-`created_at`, `updated_at`, `accessed_at`, `last_used_at`, `missing` and `search`.
-Timestamps are fractional seconds. History is ordered by `last_used_at`, the most
-recent of `updated_at` and `accessed_at`, which the pickers also display. `status()` returns a copy of lifecycle state,
-including `active`, `stopped`, `blocked`, `last_skip_reason` and `last_error`.
-Plugins that own special windows
-can call `register_session_provider()`; see |workspace-tools-providers|.
+`delete()` does not confirm; the Ex command provides confirmation. `list()`
+returns metadata and a list of corrupt-record errors. Corrupt records do not
+hide valid history. Metadata includes `id`, `name`, `cwd`, `files`, `created_at`,
+`updated_at`, `accessed_at`, `last_used_at`, `missing` and `search`. Timestamps
+are fractional seconds. History is ordered by `last_used_at`, the
+most recent of `updated_at` and `accessed_at`, which the pickers also display.
+`status()` returns a copy of lifecycle state, including `active`, `stopped`,
+`blocked`, `last_skip_reason` and `last_error`. Plugins that own special
+windows can call `register_session_provider()`; see
+|workspace-tools-providers|.
 
 ==============================================================================
 SESSION PROVIDERS                                *workspace-tools-providers*
 
 Plugins that own special windows, floating terminals or prompt buffers can
-register a session provider. Providers suppress their UI before :mksession and
+register a session provider. Providers suppress their UI before `:mksession` and
 restore it afterwards, and receive matching callbacks around session restore.
 
 >lua
@@ -194,24 +195,25 @@ and the Ex command reports the cancellation at INFO level.
 
 `before_capture` and `before_restore` receive a context with `reason`, `entry`
 and, for after callbacks, `error`. A `before_save` callback may set
-`ctx.cancelled = true` to skip the operation without reporting an error. `before_save` runs before the workspace cwd
-is resolved; `before_capture` runs after the target metadata is known and before
-:mksession. `before_restore` runs before the session is sourced. After callbacks
-always run, in reverse order, even when the operation fails. An error from a
-before callback aborts the operation after already-prepared providers are torn
-down. After-callback errors are reported without hiding the primary failure.
-`owns_buffer` marks plugin-owned buffers so they are exempt from the modified
-buffer guard and old-buffer cleanup. `ctx.sidecar(name)` returns a private
-workspace-scoped path for plugin state, such as task definitions. When
-workspace-tools is loaded lazily, integrations can wait for
-`User WorkspaceToolsReady` before registering. It is emitted for the first
-`setup()` and whenever the configuration changes; repeating `setup()` with
-identical options does not announce it again.
+`ctx.cancelled = true` to skip the operation without reporting an error.
+`before_save` runs before the workspace cwd is resolved; `before_capture` runs
+after the target metadata is known and before :mksession. `before_restore`
+runs before the session is sourced. After callbacks always run, in reverse
+order, even when the operation fails. An error from a before callback aborts
+the operation after already-prepared providers are torn down. After-callback
+errors are reported without hiding the primary failure. `owns_buffer` marks
+plugin-owned buffers so they are exempt from the modified buffer guard and
+old-buffer cleanup. `ctx.sidecar(name)` returns a private workspace-scoped
+path for plugin state, such as task definitions. When workspace-tools is
+loaded lazily, integrations can wait for `User WorkspaceToolsReady` before
+registering. It is emitted for the first `setup()` and whenever the
+configuration changes; repeating `setup()` with identical options does not
+announce it again.
 
 Successful operations emit `User WorkspaceToolsSaved`,
-`User WorkspaceToolsRestored` and `User WorkspaceToolsDeleted` with
-`data.entry` metadata, `data.reason` and `data.sidecar(name)`. These events let
-plugins refresh or remove project-scoped state without registering a provider.
+`User WorkspaceToolsRestored` and `User WorkspaceToolsDeleted` with `data.entry`
+metadata, `data.reason` and `data.sidecar(name)`. These events let plugins
+refresh or remove project-scoped state without registering a provider.
 Deleting a workspace removes its sidecar files after that event and the
 `post_delete` hooks have run, so listeners can still read them.
 
@@ -296,41 +298,36 @@ failures are reported without undoing the action. For task persistence, see
 SEARCH                                                *workspace-tools-search*
 
 For picker integrations and fallbacks, see |workspace-tools-integrations|.
-'builtin' always uses the builtin picker, which provides live fuzzy matching,
-<C-n> or <Down> and <C-p> or <Up> navigation, <CR> restore, <Esc> or <C-c> cancel.
-A custom picker uses the `vim.ui.select(items, options, callback)` contract.
-Queries search names and full paths. Missing project directories are shown but
-cannot be restored.
+'builtin' always uses the builtin picker. A custom picker uses the
+`vim.ui.select(items, options, callback)` contract. Queries search names and
+full paths. Missing project directories are shown but cannot be restored.
 
 ==============================================================================
 INTEGRATIONS                                    *workspace-tools-integrations*
 
 All plugin integrations are optional.
 
-selection-tools.nvim: With `picker = 'auto'`, provides the workspace picker;
+`selection-tools.nvim`: With `picker = 'auto'`, provides the workspace picker;
 without it, the builtin picker is used. Explicit `picker = 'selection'` reports
 an error when unavailable. The enhanced picker uses shared component defaults
 and makes displayed dates searchable. See |workspace-tools-search|.
 
-notification-tools.nvim: When it handles `vim.notify`, renders titled Markdown
+`notification-tools.nvim`: When it handles `vim.notify`, renders titled Markdown
 notifications and Lua-formatted output for `:WorkspaceTools info` and
 `:WorkspaceTools info_all`. Otherwise the current `vim.notify` handler is used;
 Neovim's default displays plain text.
 Operation notifications use the title workspace-tools; Info uses
 workspace-tools.nvim.
 
-task-tools.nvim: User-configured hooks can save/load task definitions in sidecar
+`task-tools.nvim`: User-configured hooks can save/load task definitions in sidecar
 files keyed by `entry.id`, without restarting processes. Without these hooks,
 only the native editing session is restored. If removing task-tools, remove or
 guard its hooks too; calls to a missing plugin can fail the operation.
 
-git-tools.nvim: GitTools registers its own session provider when both plugins
+`git-tools.nvim`: GitTools registers its own session provider when both plugins
 are loaded. On exit, automatic save closes Compare tabs before capturing the
 editing layout. If the comparison tabs cannot close safely, the previous
 session is kept. Manual saves keep the current layout.
-
-auto-session: Existing records are not imported. Disable its automatic session
-hooks before switching to workspace-tools.
 
 ==============================================================================
 STORAGE                                              *workspace-tools-storage*
@@ -391,9 +388,10 @@ before an error can remain. Saved sessions do not contain unsaved text or
 restart processes.
 
 Automatic operations require setup; a manual operation before any `setup()`
-applies the defaults. Saving skips headless/stdin/explicit-file starts, empty ordinary-file sets and exactly matched suppressed directories. A
-single directory argument permits automatic operations. Manual save/restore
-allows later exit saving. `auto_restore` restores only the current directory's
+applies the defaults. Saving skips headless/stdin/explicit-file starts, empty
+ordinary-file sets and exactly matched suppressed directories. A single
+directory argument permits automatic operations. Manual save/restore allows
+later exit saving. `auto_restore` restores only the current directory's
 default workspace, including setup after |VimEnter|, and does not watch
 |DirChanged|.
 
