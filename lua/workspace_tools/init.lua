@@ -75,12 +75,14 @@ local function operation(callback, restoring)
   if state.busy then
     return nil, 'workspace operation already in progress'
   end
+
   state.busy = true
   local ok, value = pcall(callback)
   state.busy = false
   if not ok and restoring then
     state.blocked = true
   end
+
   return operation_result(ok, value)
 end
 

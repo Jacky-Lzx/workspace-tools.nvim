@@ -3,6 +3,7 @@ local registry = user_command.new()
 local context = require('workspace_tools.context')
 local notify = require('workspace_tools.notify')
 local store = require('workspace_tools.store')
+
 local M = {}
 
 local function api()
@@ -34,6 +35,7 @@ local function delete_workspace(target, resolve_target)
     notify_result(nil, err, level)
     return
   end
+
   require('base_tools.select').confirm({
     context = context,
     prompt = 'Delete workspace ' .. (entry.name ~= '' and entry.name or entry.cwd) .. '?',

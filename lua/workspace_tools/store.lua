@@ -116,9 +116,11 @@ function M.read_diagnostic()
   if vim.fn.filereadable(path) == 0 then
     return nil
   end
+
   local ok, entry = pcall(function()
     return vim.json.decode(table.concat(vim.fn.readfile(path), '\n'))
   end)
+
   if
     not ok
     or type(entry) ~= 'table'
@@ -130,6 +132,7 @@ function M.read_diagnostic()
   then
     return nil
   end
+
   return entry
 end
 
