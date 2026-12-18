@@ -4,6 +4,19 @@ local workspace = require('workspace_tools')
 local config = require('workspace_tools.config')
 local defaults = config:get()
 
+test.it('rejects Neovim versions older than 0.13', function(t)
+  local has = vim.fn.has
+  t:stub(vim.fn, 'has', function(feature)
+    if feature == 'nvim-0.13' then
+      return 0
+    end
+    return has(feature)
+  end)
+  local version, err = require('workspace_tools.requirements').check()
+  test.is_nil(version)
+  test.eq('Neovim 0.13+ is required', err)
+end)
+
 test.describe('workspace.setup', function()
   local opts, configured
   test.before_each(function(t)

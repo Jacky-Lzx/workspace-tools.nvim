@@ -2,8 +2,8 @@ local M = {}
 local required_base_tools = '^0.1.25'
 
 function M.check()
-  if vim.fn.has('nvim-0.12') == 0 then
-    return nil, 'Neovim 0.12+ is required'
+  if vim.fn.has('nvim-0.13') == 0 then
+    return nil, 'Neovim 0.13+ is required'
   end
 
   local ok, dependency = pcall(function()

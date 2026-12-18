@@ -9,7 +9,7 @@ Save and restore workspaces.
 
 ## Requirements
 
-Neovim **0.12+** and [base-tools.nvim](https://github.com/Jacky-Lzx/base-tools.nvim) 0.1.x (at least 0.1.25) are required.
+Neovim **0.13+** and [base-tools.nvim](https://github.com/Jacky-Lzx/base-tools.nvim) 0.1.x (at least 0.1.25) are required.
 See [plugin integrations and fallbacks](doc/workspace-tools.txt) (`:help workspace-tools-integrations`).
 
 ## Installation
@@ -30,7 +30,12 @@ With lazy.nvim:
 
 ## Usage
 
-Call `require("workspace_tools").setup({})` to register `:WorkspaceTools` and configure automatic operations.
+To register `:WorkspaceTools` without a plugin manager, add this to your Neovim configuration.
+
+```lua
+require("workspace_tools").setup({})
+```
+
 Default setup saves on exit.
 Set `auto_restore = true` to restore at startup.
 Save or discard modified buffers before restoring.
