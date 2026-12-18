@@ -1,4 +1,3 @@
-local process = require('base_tools.process')
 local file = require('base_tools.file')
 local base_path = require('base_tools.path')
 
@@ -139,41 +138,19 @@ end
 ---@return string path
 function M.temporary(suffix)
   M.prepare()
-  return M.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-' .. tostring(vim.uv.hrtime()) .. suffix
+  return file.temporary_path(M.directory(), suffix)
 end
 
--- Session temporaries and atomic-write temporaries both carry their writer's pid.
-local temporary_patterns = { '^%.tmp%-(%d+)%-', '%.tmp%-(%d+)%-%d+$' }
-
----Remove temporary files left behind by processes that are no longer running.
+---Remove abandoned session scripts and writes to workspace-owned files.
 ---@return integer removed
 function M.clean_temporaries()
-  local directory = M.directory()
-  if vim.fn.isdirectory(directory) == 0 then
-    return 0
-  end
-
-  local removed = 0
-  for name, kind in vim.fs.dir(directory) do
-    if kind == 'file' then
-      for _, pattern in ipairs(temporary_patterns) do
-        local pid = tonumber(name:match(pattern) or '')
-        if pid then
-          local owner = tonumber(pid)
-          if
-            owner and owner > 0 and owner <= 2147483647
-            and process.is_alive(owner) == false
-            and vim.uv.fs_unlink(directory .. '/' .. name)
-          then
-            removed = removed + 1
-          end
-          break
-        end
-      end
-    end
-  end
-
-  return removed
+  return file.clean_temporaries(M.directory(), {
+    suffix = '.vim',
+    atomic_target = function(name)
+      local id = name:match('^([a-f0-9]+)%.json$') or name:match('^([a-f0-9]+)%.[%w_.-]+%.json$')
+      return name == diagnostic_file or (id ~= nil and #id == 64)
+    end,
+  })
 end
 
 -- Exclusive, private temporary files; rename commits a complete bundle in one step.
