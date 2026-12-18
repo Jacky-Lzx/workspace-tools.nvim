@@ -1,216 +1,146 @@
-local root = vim.fn.getcwd()
-vim.opt.rtp:prepend(root)
-local directory = assert(vim.env.WORKSPACE_TEST_DIR)
-local case = assert(vim.env.WORKSPACE_TEST_CASE)
-local workspace = require('workspace_tools')
-local store = require('workspace_tools.store')
-directory = store.normalize(directory)
-local a, b = directory .. '/alpha', directory .. '/beta'
-vim.fn.mkdir(a, 'p')
-vim.fn.mkdir(b, 'p')
-vim.fn.writefile({ 'alpha content', 'second' }, a .. '/one.txt')
-vim.fn.writefile({ 'beta content', 'second' }, b .. '/two.txt')
-if case == 'selection' then
-  vim.opt.rtp:append(root .. '/../selection-tools.nvim')
-  require('selection_tools').setup({ matcher = { backend = 'native' } })
-end
-workspace.setup({
-  directory = directory .. '/store',
-  auto_save = false,
-  picker = case == 'selection' and 'auto' or 'builtin',
-})
-vim.api.nvim_set_current_dir(a)
-vim.cmd.edit(vim.fn.fnameescape(a .. '/one.txt'))
-local alpha = assert(workspace.save())
-vim.api.nvim_set_current_dir(b)
-vim.cmd.edit(vim.fn.fnameescape(b .. '/two.txt'))
-vim.cmd('tabnew ' .. vim.fn.fnameescape(b .. '/two.txt'))
-local beta = assert(workspace.save({ name = 'beta-target-workspace' }))
-assert(workspace.restore(alpha))
+local test = require('base_tools.test')
 
--- Either the builtin picker or the selection-tools picker, depending on `case`.
----@type any
-local picker
-local function mark(stage)
-  vim.fn.writefile({ stage }, directory .. '/stage')
-end
-vim.keymap.set('n', '<F6>', function()
-  picker = workspace.search()
-end)
-local function input()
-  return picker and (picker.input or picker.input_buf)
-end
-local function query()
-  if not picker then
-    return ''
+-- Runs inside the editor attached to the PTY. Keep picker internals here and
+-- send only serializable results back to the test.
+local function setup(directory, backend)
+  local workspace = require('workspace_tools')
+  local api = vim.api
+  if backend == 'selection' then
+    vim.opt.rtp:append(vim.fn.getcwd() .. '/../selection-tools.nvim')
+    require('selection_tools').setup({ matcher = { backend = 'native' } })
   end
-  if case == 'selection' then
-    return picker.query
+  workspace.setup({
+    directory = directory .. '/store',
+    auto_save = false,
+    picker = backend == 'selection' and 'auto' or 'builtin',
+  })
+  local function project(name, file)
+    local path = directory .. '/' .. name
+    vim.fn.mkdir(path, 'p')
+    api.nvim_set_current_dir(path)
+    vim.fn.writefile({ name .. ' content', 'second' }, file)
+    vim.cmd.edit(file)
   end
-  return vim.api.nvim_buf_get_lines(input(), 0, 1, false)[1]
-end
-local function closed()
-  return not input() or not vim.api.nvim_buf_is_valid(input())
-end
-local function no_leaks()
-  for _, buf in ipairs(vim.api.nvim_list_bufs()) do
-    assert(vim.bo[buf].filetype ~= 'workspace-tools', 'picker buffer leaked')
-  end
-end
-local function assert_visible_timestamps()
-  if case ~= 'selection' then
-    return
-  end
-  vim.cmd.redraw()
-  for row, index in pairs(picker.row_to_index) do
-    local position = vim.fn.screenpos(picker.list_win, row, 1)
-    local screen = ''
-    for column = position.col, position.col + vim.api.nvim_win_get_width(picker.list_win) - 1 do
-      screen = screen .. vim.fn.screenstring(position.row, column)
+  project('alpha', 'one.txt')
+  local alpha = assert(workspace.save())
+  project('beta', 'two.txt')
+  vim.cmd('tabnew two.txt')
+  local beta = assert(workspace.save({ name = 'beta-target-workspace' }))
+  assert(workspace.restore(alpha))
+
+  local picker
+  vim.keymap.set('n', '<F6>', function()
+    picker = workspace.search()
+  end)
+  function _G.probe()
+    local input = picker and (picker.input or picker.input_buf)
+    if not input or not api.nvim_buf_is_valid(input) then
+      return { closed = true, restored = workspace.status().active.id == beta.id }
     end
-    local line = vim.api.nvim_buf_get_lines(picker.list_buf, row - 1, row, false)[1]
-    local date = os.date('%Y-%m-%d %H:%M', picker.matches[index].item.last_used_at)
-    assert(screen:find(date, 1, true), 'workspace timestamp is truncated: ' .. screen)
-    assert(vim.fn.strdisplaywidth(line) <= vim.api.nvim_win_get_width(picker.list_win))
+    local selection = backend == 'selection'
+    local list = picker.list or picker.list_buf
+    return {
+      query = selection and picker.query or api.nvim_buf_get_lines(input, 0, 1, false)[1],
+      index = selection and picker.index or api.nvim_win_get_cursor(picker.results_win)[1],
+      count = selection and #picker.matches or api.nvim_buf_line_count(list),
+      first = api.nvim_buf_get_lines(list, 0, 1, false)[1],
+      width = api.nvim_win_get_config(picker.input_win).width,
+    }
   end
-end
-
-local function ready()
-  return not closed() and vim.api.nvim_get_mode().mode == 'i'
-end
-
-local function filtered()
-  if query() ~= 'bta-trgt-wrkspc' then
-    return false
-  end
-  if case == 'builtin' then
-    assert(vim.api.nvim_buf_line_count(picker.list) == 1)
-    assert(vim.api.nvim_buf_get_lines(picker.list, 0, 1, false)[1]:find('/beta', 1, true))
-    vim.cmd.redraw()
-    local cfg = vim.api.nvim_win_get_config(picker.results_win)
-    local screen = ''
-    for column = cfg.col + 2, cfg.col + 8 do
-      screen = screen .. vim.fn.screenstring(cfg.row + 2, column)
-    end
-    assert(screen:find('beta', 1, true), 'matching project is not visible in the terminal')
-  else
-    assert(#picker.matches == 1)
-  end
-
-  return true
-end
-
--- Each stage asks the PTY driver for one action and waits for its effect.
-local steps = {}
-local function step(name, check)
-  table.insert(steps, { name, check })
-end
-
-step('open', function()
-  if not ready() then
-    return false
-  end
-  assert_visible_timestamps()
-  return true
-end)
-
-step('move', function()
-  if case == 'selection' then
-    return picker.index == 2
-  end
-  return vim.api.nvim_win_get_cursor(picker.results_win)[1] == 2
-end)
-
-step('long', function()
-  if #query() ~= 120 then
-    return false
-  end
-  vim.cmd.redraw()
-  if case == 'builtin' then
-    assert(vim.api.nvim_buf_get_lines(picker.list, 0, 1, false)[1] == 'No matching workspaces')
-  else
-    assert(#picker.matches == 0)
-  end
-  assert(store.normalize(vim.fn.getcwd()) == a, 'typing changed the workspace')
-  return true
-end)
-
-step('filter', filtered)
-
-step('resize', function()
-  if vim.o.columns ~= 42 then
-    return false
-  end
-  assert(ready())
-  assert(vim.api.nvim_win_get_config(picker.input_win).width <= 42, 'picker did not fit resized terminal')
-  assert_visible_timestamps()
-  return true
-end)
-
-step('confirm', function()
-  if not closed() or workspace.status().active.id ~= beta.id then
-    return false
-  end
-  assert(store.normalize(vim.fn.getcwd()) == b)
-  assert(#vim.api.nvim_list_tabpages() == 2)
-  assert(vim.api.nvim_buf_get_name(0) == b .. '/two.txt')
-  assert(vim.api.nvim_get_mode().mode == 'n', 'restore did not return to Normal mode')
-  no_leaks()
-  return true
-end)
-
-step('reopen', ready)
-
-step('cancel', function()
-  if not closed() then
-    return false
-  end
-  assert(workspace.status().active.id == beta.id)
-  assert(store.normalize(vim.fn.getcwd()) == b)
-  no_leaks()
-  vim.cmd('WorkspaceTools search alpha')
-  return true
-end)
-
-step('command_cancel', function()
-  if vim.api.nvim_get_mode().mode ~= 'n' then
-    return false
-  end
-  for _, win in ipairs(vim.api.nvim_list_wins()) do
-    if vim.api.nvim_win_get_config(win).relative ~= '' then
-      return false
-    end
-  end
-  no_leaks()
-  return true
-end)
-
-local index = 1
-local deadline = vim.uv.now() + 15000
-local function poll()
-  local stage, check = unpack(steps[index])
-  local ok, done = xpcall(function()
-    assert(vim.uv.now() < deadline, 'timeout at ' .. stage)
-    return check()
-  end, debug.traceback)
-  if not ok then
-    vim.fn.writefile(vim.split(done, '\n'), directory .. '/result')
-    vim.cmd('cquit 1')
-    return
-  end
-  if done then
-    index = index + 1
-    if not steps[index] then
-      vim.fn.writefile(
-        { 'PASS ' .. case .. ' real TUI: search, resize, restore and cancellation' },
-        directory .. '/result'
-      )
-      vim.cmd('qa!')
+  function _G.check_dates()
+    if backend ~= 'selection' then
       return
     end
-    mark(steps[index][1])
+    vim.cmd.redraw()
+    local width = api.nvim_win_get_width(picker.list_win)
+    for row, index in pairs(picker.row_to_index) do
+      local pos = vim.fn.screenpos(picker.list_win, row, 1)
+      local screen = ''
+      for col = pos.col, pos.col + width - 1 do
+        screen = screen .. vim.fn.screenstring(pos.row, col)
+      end
+      local date = os.date('%Y-%m-%d %H:%M', picker.matches[index].item.last_used_at)
+      assert(screen:find(date, 1, true), 'workspace timestamp is truncated: ' .. screen)
+      local line = api.nvim_buf_get_lines(picker.list_buf, row - 1, row, false)[1]
+      assert(vim.fn.strdisplaywidth(line) <= width)
+    end
   end
-  vim.defer_fn(poll, 25)
 end
-mark(steps[1][1])
-vim.defer_fn(poll, 25)
+
+local function clean(term)
+  term:wait_mode('n')
+  term:lua(function()
+    assert(probe().closed and probe().restored)
+    for _, buf in ipairs(vim.api.nvim_list_bufs()) do
+      assert(vim.bo[buf].filetype ~= 'workspace-tools', 'picker buffer leaked')
+    end
+    for _, win in ipairs(vim.api.nvim_list_wins()) do
+      assert(vim.api.nvim_win_get_config(win).relative == '', 'picker window leaked')
+    end
+  end)
+end
+
+for _, backend in ipairs({ 'builtin', 'selection' }) do
+  test.it(backend .. ' picker handles real input, resizing, restore and cancellation', function(t)
+    if backend == 'selection' and vim.fn.isdirectory('../selection-tools.nvim') == 0 then
+      test.skip('selection-tools.nvim is unavailable')
+    end
+    local dir = t:tempdir()
+    local term = t:terminal()
+    term:lua(setup, dir, backend)
+    local function probe()
+      return term:lua('return probe()')
+    end
+    term:press('<F6>')
+    term:wait_mode('i')
+    term:lua('check_dates()')
+    term:press('<C-n>')
+    term:wait(function()
+      return probe().index == 2
+    end, 'selection did not move')
+    term:type(string.rep('x', 120))
+    term:wait(function()
+      return #probe().query == 120
+    end, 'input burst was lost')
+    if backend == 'builtin' then
+      test.eq('No matching workspaces', probe().first)
+    else
+      test.eq(0, probe().count)
+    end
+    test.eq(dir .. '/alpha', term:eval('getcwd()'))
+    term:press('<C-u>')
+    term:type('bta-trgt-wrkspc')
+    term:wait(function()
+      local state = probe()
+      return state.query == 'bta-trgt-wrkspc' and state.count == 1
+    end, 'fuzzy query did not narrow the list')
+    if backend == 'builtin' then
+      test.contains(probe().first, '/beta')
+      term:wait_text('beta')
+    end
+    term:resize(42, 18)
+    term:wait(function()
+      return term:eval('&columns') == 42 and probe().width <= 42
+    end, 'picker did not resize')
+    term:wait_mode('i')
+    term:lua('check_dates()')
+    term:press('<CR>')
+    term:wait(function()
+      return probe().restored
+    end, 'selection was not restored')
+    clean(term)
+    test.eq(dir .. '/beta', term:eval('getcwd()'))
+    test.eq(2, term:eval('tabpagenr("$")'))
+    test.eq(dir .. '/beta/two.txt', term:eval('expand("%:p")'))
+    term:press('<F6>')
+    term:wait_mode('i')
+    term:press('<Esc>')
+    clean(term)
+    test.eq(dir .. '/beta', term:eval('getcwd()'))
+    term:command('WorkspaceTools search alpha')
+    term:wait_mode('i')
+    term:press('<Esc>')
+    clean(term)
+  end)
+end
+test.run()

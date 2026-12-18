@@ -1,25 +1,52 @@
 # Testing
 
-Use Neovim 0.13+, Python 3.9+ and a sibling base-tools.nvim checkout.
-Set `NVIM_BIN` to select a different Neovim or `BASE_TOOLS_PATH` to override
-the base-tools path. Run these commands from the repository root.
+Use Neovim 0.13+ and Git. The Lua runner lives in base-tools.nvim.
+The terminal tests use a real PTY and a local RPC socket. Timeout cleanup
+uses the system `ps` utility to locate detached children.
+
+## First run
+
+Run these commands from the repository root with space for sibling checkouts.
 
 ```sh
-sh tests/run.sh unit                   # Fast headless checks
-sh tests/run.sh unit --filter session  # Session behavior and byte preservation
-sh tests/run.sh ui                     # Real terminal and startup/exit behavior
-sh tests/run.sh integration            # task-tools and selection-tools
-sh tests/run.sh                        # Unit and UI suites
-sh tests/run.sh all --locked           # All suites with pinned dependencies
-sh tests/run.sh --check                # Check test registration
+nvim -l tests/run.lua fixtures
+nvim -l tests/run.lua all --locked
 ```
+
+Only `fixtures` downloads dependencies. It installs the commits in
+[fixtures.lua](fixtures.lua) for base-tools.nvim, selection-tools.nvim and
+task-tools.nvim. Existing checkouts must be clean and match the pins.
+Neither installation nor testing replaces an existing checkout.
+
+## Local development
+
+Use your working copies without `--locked`. Set `BASE_TOOLS_PATH` to override
+the sibling base-tools path. The default suites are unit and tui. The builtin
+picker always runs in the TUI suite. Its selection-tools counterpart skips
+when the sibling checkout is absent.
+
+```sh
+nvim -l tests/run.lua
+nvim -l tests/run.lua --list
+nvim -l tests/run.lua --check
+nvim -l tests/run.lua unit
+nvim -l tests/run.lua unit/session --filter "modified text"
+nvim -l tests/run.lua tui/picker
+nvim -l tests/run.lua integration
+nvim -l tests/run.lua all --output /tmp/new-workspace-test-results
+```
+
+The integration suite exercises selection-tools and task-tools. Select
+`integration/tasks` or `integration/selection` to run just one of them.
+The runner retains logs and `summary.json` on failure. Use `--keep` to
+retain successful results or `--output` to provide a new directory.
 
 ## Adding a test
 
-Use `base_tools.test` in a headless script. Each `test.it` should arrange its
-own state. The runner starts a fresh editor per script. Within a script,
-`helpers.workspace(t)` creates a temporary project, configures the plugin
-with auto-save off and cleans up the editor when the case finishes.
+Place a Lua script under `tests/unit/`, `tests/integration/` or `tests/tui/`.
+Discovery is automatic. Keep helpers outside these directories. Every file
+runs in a separate Neovim process with isolated XDG directories. Cases within
+a file share the editor. Use a new workspace for each case.
 
 ```lua
 local test = require('base_tools.test')
@@ -35,51 +62,6 @@ end)
 test.run()
 ```
 
-Register new scripts in `tests/cases.json`. Keep cross-plugin cases in
-`tests/integration/` and real input or process lifecycle cases in `tests/tui/`.
-The UI suite runs the builtin picker and also exercises selection-tools when
-present. The integration suite requires both sibling plugins.
-
-## Running and debugging
-
-Every registered case gets a fresh process, data/config/cache/state/runtime and
-temporary directories. Independent failures do not prevent later cases from
-running. Each case has a deadline; timeouts stop its process groups, including
-PTY children that create sessions. Failed runs retain `summary.json`, per-case
-`output.log`, and the Neovim logs/state written into the case directory. UI
-fixtures that manage their own temporary directories still control their own
-screenshots/transcripts; include the last relevant frame in failure messages.
-`--output` refuses to overwrite an existing directory. CI should always upload
-that directory, including when testing fails.
-
-The standard-library-only runner and its regression checks are vendored in each
-plugin to keep standalone checkouts independent from personal configuration and
-runtime plugin-manager initialization. `cases.json` and behavior assertions
-remain owned by this repository. After editing a runner, run its regression
-checks and the affected real suites. Avoid bulk changes to behavior assertions
-merely to make a runner migration pass.
-
-Cross-plugin revisions are recorded under `fixtures` in `cases.json`. Inspect
-those pins before explicitly installing them into absent sibling directories:
-
-```sh
-python3 tests/run.py fixtures        # Explicit network operation; never automatic
-sh tests/run.sh all --locked         # Exact, clean dependency revisions
-```
-
-Installation refuses to replace any existing checkout at a different revision
-or with local changes. Local development can omit `--locked`; summaries record
-the actual fixture revisions and dirty state. Publish pinned dependency commits
-before publishing a consumer CI change that fetches them. Optional third-party
-compatibility adapters still require their documented environment paths.
-
-The canonical runner copies live in `plugin-tools.nvim/tests/`. Maintainers can
-run `python3 scripts/sync-test-runner.py --check` there to detect drift, or use
-`--write` to refresh sibling copies without changing their case manifests.
-
-## Documentation checks
-
-`python3 tests/run.py unit --filter docs` checks local Markdown links and fragments,
-README Lua syntax, help entry points and isolated native setup. It does not
-download dependencies or write generated tags into the checkout. The canonical
-checker is maintained with the shared runner in plugin-tools.nvim.
+Use `t:terminal()` for input and process lifecycle scenarios. Send keys through
+the PTY and inspect the editor via RPC. See [the picker test](tui/picker.lua)
+and [the startup and exit tests](tui/lifecycle.lua).

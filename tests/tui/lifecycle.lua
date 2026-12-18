@@ -1,106 +1,114 @@
-local root = vim.fn.getcwd()
-vim.opt.rtp:prepend(root)
-local directory = assert(vim.env.WORKSPACE_TEST_DIR)
-local case = assert(vim.env.WORKSPACE_TEST_CASE)
-local workspace = require('workspace_tools')
-local store = require('workspace_tools.store')
-directory = store.normalize(directory)
-local project = directory .. '/project'
-vim.fn.mkdir(project, 'p')
-vim.fn.writefile({ 'persistent content' }, project .. '/one.txt')
-local original = store.normalize(vim.fn.getcwd())
-vim.api.nvim_set_current_dir(project)
-local options = { directory = directory .. '/store', auto_save = true }
-local id = store.id(project, '')
-if case == 'seed' or case == 'suppressed' or case == 'stopped' or case == 'file_arg' then
-  if case == 'suppressed' then
-    options.suppressed_dirs = { project }
-  end
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  if case == 'stopped' then
-    workspace.stop()
-  end
-elseif case == 'restore' or case == 'directory_arg' then
-  options.auto_restore = true
-  if case == 'directory_arg' then
-    -- Suppression applies to the target project, rather than the launch directory.
-    vim.api.nvim_set_current_dir(directory)
-    options.suppressed_dirs = { directory }
-  end
-  workspace.setup(options)
-  vim.defer_fn(function()
-    local ok, err = pcall(function()
-      assert(workspace.status().active.id == id, 'startup did not restore')
-      assert(vim.api.nvim_buf_get_name(0) == project .. '/one.txt')
-    end)
-    vim.fn.writefile({ ok and ('PASS startup auto-restore (' .. case .. ')') or tostring(err) }, directory .. '/result')
-    vim.cmd(ok and 'qa!' or 'cquit 1')
-  end, 150)
-  return
-elseif case == 'late' then
-  -- A lazy-loaded setup after VimEnter must still get one startup attempt.
-  options.auto_restore = true
-  vim.defer_fn(function()
-    workspace.setup(options)
-    vim.defer_fn(function()
-      local active = workspace.status().active
-      vim.fn.writefile(
-        { active and active.id == id and 'PASS late startup restore' or 'FAIL late startup restore' },
-        directory .. '/result'
-      )
-      vim.cmd(active and 'qa!' or 'cquit 1')
-    end, 100)
-  end, 50)
-  return
-elseif case == 'delete' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  assert(workspace.restore({ id = id }))
-  local function confirm(stage, exists, after)
-    vim.cmd('WorkspaceTools delete')
-    local dialog = vim.api.nvim_get_current_win()
-    assert(vim.api.nvim_win_get_config(dialog).relative ~= '')
-    vim.api.nvim_create_autocmd('WinClosed', {
-      pattern = tostring(dialog),
-      once = true,
-      callback = function()
-        vim.schedule(function()
-          assert((store.read(id) ~= nil) == exists, stage)
-          after()
-        end)
-      end,
-    })
-    vim.fn.writefile({ stage }, directory .. '/stage')
-  end
-  vim.schedule(function()
-    confirm('delete_cancel', true, function()
-      confirm('delete_accept', false, function()
-        vim.cmd('qa!')
-      end)
-    end)
-  end)
-  return
-elseif case == 'blocked' then
-  workspace.setup(options)
-  vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  local entry = assert(store.read(id))
-  entry.session = 'invalid session command\n'
-  store.write(entry)
-  assert(not workspace.restore(entry))
-elseif case == 'default' then
-  workspace.setup(options)
-  vim.defer_fn(function()
-    vim.fn.writefile(
-      { not workspace.status().active and 'PASS default startup does not restore' or 'FAIL unexpected restore' },
-      directory .. '/result'
-    )
-    vim.cmd('qa!')
-  end, 100)
-  return
-else
-  error('unknown case: ' .. case .. ' in ' .. original)
+local test = require('base_tools.test')
+local root, project, file
+test.before_each(function(t)
+  root = t:tempdir()
+  project = root .. '/project'
+  vim.fn.mkdir(project, 'p')
+  file = t:write_file(project .. '/one.txt', { 'persistent content' })
+end)
+
+local function options(opts)
+  return vim.tbl_extend('force', { directory = root .. '/store', auto_save = true }, opts or {})
 end
-vim.defer_fn(function()
-  vim.cmd('qa!')
-end, 100)
+
+local function launch(t, opts, args, cwd)
+  return t:terminal({
+    cwd = cwd or project,
+    args = args,
+    init = "require('workspace_tools').setup(vim.json.decode(vim.env.WORKSPACE_OPTS))",
+    env = { WORKSPACE_OPTS = vim.json.encode(options(opts)) },
+  })
+end
+
+local function records()
+  return vim.fn.glob(root .. '/store/*.json', false, true)
+end
+
+local function seed(t)
+  local term = launch(t)
+  term:command('edit one.txt')
+  term:close()
+  local files = records()
+  test.eq(1, #files, 'VimLeavePre did not save')
+  local data = vim.json.decode(table.concat(vim.fn.readfile(files[1]), '\n'))
+  test.eq('base64', data.session_encoding)
+  return files[1], data.id
+end
+
+test.it('leaves startup restore disabled by default', function(t)
+  seed(t)
+  local term = launch(t)
+  test.truthy(term:lua("return require('workspace_tools').status().active == nil"))
+end)
+
+for _, kind in ipairs({ 'startup', 'directory argument', 'late setup' }) do
+  test.it('restores the saved workspace on ' .. kind, function(t)
+    local _, id = seed(t)
+    local term
+    if kind == 'late setup' then
+      term = t:terminal({ cwd = project })
+      term:lua("require('workspace_tools').setup(...)", options({ auto_restore = true }))
+    elseif kind == 'directory argument' then
+      term = launch(t, { auto_restore = true, suppressed_dirs = { root } }, { project }, root)
+    else
+      term = launch(t, { auto_restore = true })
+    end
+    term:wait(function()
+      return term:lua("local a=require('workspace_tools').status().active; return a and a.id") == id
+    end, 'Workspace did not restore')
+    test.eq(file, term:eval('expand("%:p")'))
+  end)
+end
+
+test.it('cancels then confirms deletion without recreating the record on exit', function(t)
+  local record = seed(t)
+  local term = launch(t, { auto_restore = true })
+  term:wait_text('persistent content')
+  for _, key in ipairs({ '<CR>', 'y' }) do
+    term:command('WorkspaceTools delete')
+    term:wait_text('Delete workspace')
+    local dialog = term:eval('win_getid()')
+    test.truthy(term:lua("return vim.api.nvim_win_get_config(0).relative ~= ''"))
+    if key == 'y' then
+      term:type(key)
+    else
+      term:press(key)
+    end
+    term:wait(function()
+      return term:eval('win_getid()') ~= dialog
+    end)
+    test.eq(key == '<CR>' and 1 or 0, vim.fn.filereadable(record))
+  end
+  term:close()
+  test.eq(0, vim.fn.filereadable(record))
+end)
+
+test.it('does not overwrite a failed restore when exiting', function(t)
+  local record, id = seed(t)
+  local term = launch(t)
+  term:command('edit one.txt')
+  term:lua(function(entry_id)
+    local store = require('workspace_tools.store')
+    local entry = assert(store.read(entry_id))
+    entry.session = 'invalid session command\n'
+    store.write(entry)
+    assert(not require('workspace_tools').restore(entry))
+  end, id)
+  term:close()
+  local data = vim.json.decode(table.concat(vim.fn.readfile(record), '\n'))
+  test.eq('invalid session command\n', vim.base64.decode(data.session))
+end)
+
+for _, kind in ipairs({ 'suppressed', 'stopped', 'file argument' }) do
+  test.it('skips exit save for ' .. kind, function(t)
+    local opts = kind == 'suppressed' and { suppressed_dirs = { project } } or {}
+    local term = launch(t, opts, kind == 'file argument' and { file } or {})
+    term:command('edit one.txt')
+    if kind == 'stopped' then
+      term:command('WorkspaceTools stop')
+    end
+    term:close()
+    test.eq({}, records())
+  end)
+end
+test.run()

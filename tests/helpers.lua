@@ -1,5 +1,3 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
-
 local api = vim.api
 local M = {}
 

@@ -61,8 +61,8 @@ Use `info` for the current workspace and `info_all` for all saved workspaces and
 Run from the repository root:
 
 ```sh
-python3 tests/run.py unit --filter docs
-python3 tests/run.py default
+nvim -l tests/run.lua unit/docs
+nvim -l tests/run.lua
 ```
 
 See [the test workflow](tests/README.md) for dependencies, optional suites and

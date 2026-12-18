@@ -1,7 +1,6 @@
 local test = require('base_tools.test')
 
 local helpers = dofile('tests/helpers.lua')
-vim.opt.rtp:append(vim.fn.getcwd() .. '/../selection-tools.nvim')
 vim.o.columns, vim.o.lines = 220, 60
 local api = vim.api
 local selection = require('selection_tools')

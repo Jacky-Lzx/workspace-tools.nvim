@@ -1,9 +1,6 @@
 local test = require('base_tools.test')
 
 test.it('restores task definitions without spawning jobs', function(t)
-  local root = vim.fn.getcwd()
-  vim.opt.rtp:prepend(root)
-  vim.opt.rtp:append(root .. '/../task-tools.nvim')
   local directory = t:tempdir()
   t:chdir(directory)
   t:edit(t:write_file(directory .. '/one.txt', { 'fixture' }))

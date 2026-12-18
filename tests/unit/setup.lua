@@ -1,4 +1,3 @@
-vim.opt.rtp:prepend(vim.fn.getcwd())
 local test = require('base_tools.test')
 local workspace = require('workspace_tools')
 local config = require('workspace_tools.config')
