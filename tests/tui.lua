@@ -28,7 +28,10 @@ vim.cmd('tabnew ' .. vim.fn.fnameescape(b .. '/two.txt'))
 local beta = assert(workspace.save({ name = 'beta-target-workspace' }))
 assert(workspace.restore(alpha))
 
-local phase, picker, ticks, finished = 'open', nil, 0, false
+local phase, ticks, finished = 'open', 0, false
+-- Either the builtin picker or the selection-tools picker, depending on `case`.
+---@type any
+local picker
 local function mark(stage)
   vim.fn.writefile({ stage }, directory .. '/stage')
 end

@@ -57,6 +57,7 @@ api.nvim_set_current_dir(project)
 local default = assert(workspace.save())
 local selected = assert(workspace.save({ name = name }))
 local body
+---@diagnostic disable-next-line: duplicate-set-field
 vim.notify = function(_, level, opts)
   assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
   body = opts.body
@@ -108,6 +109,7 @@ end
 vim.cmd('WorkspaceTools')
 assert(not workspace.status().initialized, 'cancelling the menu resumed automatic operations')
 picked = 'info_all'
+---@diagnostic disable-next-line: duplicate-set-field
 vim.notify = function(_, level, opts)
   assert(level == vim.log.levels.INFO and opts.filetype == 'lua')
   assert(opts.body:find('initialized = false', 1, true))
@@ -118,6 +120,7 @@ assert(not workspace.status().initialized, 'inspecting resumed automatic operati
 -- Manual operations keep released automation off and retain the configuration.
 local configured = config:get()
 local notify = vim.notify
+---@diagnostic disable-next-line: duplicate-set-field
 vim.notify = function() end
 vim.api.nvim_set_current_dir(project)
 local after_disable = assert(workspace.save({ name = 'after-disable' }))

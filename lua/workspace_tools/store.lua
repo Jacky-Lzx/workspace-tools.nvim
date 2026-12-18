@@ -133,9 +133,6 @@ function M.read_diagnostic()
   return entry
 end
 
----Create the bundle directory and return a unique private temporary path.
----@param suffix string Suffix including its leading dot, such as `'.vim'`.
----@return string path
 ---Private sidecar path for plugin state associated with a workspace.
 ---@param id string 64-character lowercase SHA-256 hex digest.
 ---@param name string Safe file name segment, such as `'tasks'`.
@@ -147,6 +144,9 @@ function M.sidecar(id, name)
   return M.directory() .. '/' .. id .. '.' .. name .. '.json'
 end
 
+---Create the bundle directory and return a unique private temporary path.
+---@param suffix string Suffix including its leading dot, such as `'.vim'`.
+---@return string path
 function M.temporary(suffix)
   M.prepare()
   return M.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-' .. tostring(vim.uv.hrtime()) .. suffix
@@ -174,9 +174,9 @@ function M.clean_temporaries()
   for name, kind in vim.fs.dir(directory) do
     if kind == 'file' then
       for _, pattern in ipairs(temporary_patterns) do
-        local pid = name:match(pattern)
+        local pid = tonumber(name:match(pattern) or '')
         if pid then
-          if not process_alive(tonumber(pid)) and vim.uv.fs_unlink(directory .. '/' .. name) then
+          if not process_alive(pid) and vim.uv.fs_unlink(directory .. '/' .. name) then
             removed = removed + 1
           end
           break

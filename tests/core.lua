@@ -58,6 +58,7 @@ assert(vim.fn.filereadable(live) == 1, 'a live temporary file was removed')
 vim.fn.delete(live)
 local function notification(command)
   local notifications, notify = {}, vim.notify
+  ---@diagnostic disable-next-line: duplicate-set-field
   vim.notify = function(message, level, opts)
     notifications[#notifications + 1] = { message = message, level = level, opts = opts }
   end
@@ -103,12 +104,12 @@ assert(info.opts.title == 'workspace-tools.nvim' and info.opts.source == 'worksp
 assert(info.opts.filetype == 'lua' and info.opts.body:find('state = {', 1, true))
 assert(info.message == 'workspace-tools.nvim: ' .. info.opts.body)
 local absent, message, level = workspace.restore({ id = store.id(a, 'deleted') })
-assert(not absent and level == vim.log.levels.WARN and message:find('with ID', 1, true))
+assert(not absent and level == vim.log.levels.WARN and message and message:find('with ID', 1, true))
 
 -- An ID-shaped target that matches nothing is reported as an ID, not as a name.
 local absent_id, id_message, id_level = workspace.restore(string.rep('f', 64))
 assert(not absent_id and id_level == vim.log.levels.WARN)
-assert(id_message:find('with ID or name', 1, true), id_message)
+assert(id_message and id_message:find('with ID or name', 1, true), id_message)
 
 vim.cmd.edit(vim.fn.fnameescape(a .. '/one.txt'))
 vim.wo.foldmethod = 'manual'
@@ -122,14 +123,14 @@ assert(saved.name == '' and #saved.files == 2 and not saved.session)
 
 -- History reads stored metadata without decoding the session script.
 local listed = assert(store.read_metadata(saved.id))
-assert(listed.session == nil, 'metadata must not carry the session script')
+assert(rawget(listed, 'session') == nil, 'metadata must not carry the session script')
 assert(vim.deep_equal(listed, saved), 'stored metadata differs from the saved metadata')
 assert(vim.o.sessionoptions == options, 'save mutated global sessionoptions')
 assert(store.read(saved.id).session:find('tabnew', 1, true))
 assert(vim.fn.getfperm(store.path(saved.id)) == 'rw-------', 'bundle is not private')
 
 -- A failed replacement raises instead of publishing a partial bundle.
-local current = store.read(saved.id)
+local current = assert(store.read(saved.id))
 current.updated_at = current.updated_at + 1
 local atomic = require('base_tools.file').write_atomic
 require('base_tools.file').write_atomic = function()
@@ -168,7 +169,7 @@ assert(calls[#calls] == 'post_restore')
 vim.api.nvim_buf_set_lines(0, 0, 1, false, { 'unsaved' })
 local before_tabs, before_cwd = #vim.api.nvim_list_tabpages(), vim.fn.getcwd()
 local entry, err = workspace.restore(saved)
-assert(not entry and err:find('modified buffers', 1, true))
+assert(not entry and err and err:find('modified buffers', 1, true))
 assert(vim.api.nvim_buf_get_lines(0, 0, 1, false)[1] == 'unsaved')
 assert(#vim.api.nvim_list_tabpages() == before_tabs and vim.fn.getcwd() == before_cwd)
 assert(workspace.status().blocked)
@@ -216,7 +217,7 @@ workspace.setup({
   },
 })
 entry, err = workspace.save()
-assert(not entry and err:find('cancelled', 1, true))
+assert(not entry and err and err:find('cancelled', 1, true))
 assert(store.read(saved.id).session == original)
 workspace.setup({ directory = temp .. '/state with spaces', auto_save = false })
 
@@ -233,7 +234,7 @@ vim.uv.fs_rename = function()
 end
 entry, err = workspace.save({ name = '' })
 vim.uv.fs_rename = rename
-assert(not entry and err:find('simulated rename failure', 1, true))
+assert(not entry and err and err:find('simulated rename failure', 1, true))
 assert(store.read(saved.id).session == original)
 
 -- One malformed record must not hide valid history; failed loads block auto-save.
@@ -298,7 +299,7 @@ local missing = {
 store.write(missing)
 vim.fn.delete(b, 'rf')
 entry, err = workspace.restore(missing.id)
-assert(not entry and err:find('no longer exists', 1, true))
+assert(not entry and err and err:find('no longer exists', 1, true))
 assert(workspace.list({ query = 'gone' })[1].missing)
 
 -- Commands keep multiword names intact and complete them as a single argument.
@@ -363,7 +364,8 @@ assert(local_window, 'window local directory not restored')
 
 -- If the input float fails to open, its already-open results float is released.
 local float = require('base_tools.float')
-local open_float, results_window, results_buffer = float.open
+local open_float = float.open
+local results_window, results_buffer
 float.open = function(opts)
   if opts.enter then
     error('input float failed')
@@ -374,7 +376,7 @@ float.open = function(opts)
 end
 local picker_ok, picker_err = pcall(workspace.search, { picker = 'builtin' })
 float.open = open_float
-assert(not picker_ok and picker_err:find('input float failed', 1, true), picker_err)
+assert(not picker_ok and picker_err and picker_err:find('input float failed', 1, true), picker_err)
 assert(results_window and not vim.api.nvim_win_is_valid(results_window), 'results window leaked')
 assert(results_buffer and not vim.api.nvim_buf_is_valid(results_buffer), 'results buffer leaked')
 

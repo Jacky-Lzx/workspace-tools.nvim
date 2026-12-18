@@ -13,10 +13,12 @@ vim.api.nvim_set_current_dir(project)
 
 local notifications = {}
 local send = notify.send
+---@diagnostic disable-next-line: duplicate-set-field
 notify.send = function(message, level)
   notifications[#notifications + 1] = { message = message, level = level }
 end
 local list_uis = vim.api.nvim_list_uis
+---@diagnostic disable-next-line: duplicate-set-field
 vim.api.nvim_list_uis = function()
   return { {} }
 end
@@ -66,11 +68,13 @@ assert(store.read_diagnostic() == nil, 'an expected skip must not be persisted')
 workspace.start()
 
 next_attempt()
+---@diagnostic disable-next-line: duplicate-set-field
 vim.api.nvim_list_uis = function()
   return {}
 end
 exec('VimLeavePre')
 assert(status().last_skip_reason == 'no_ui', status().last_skip_reason)
+---@diagnostic disable-next-line: duplicate-set-field
 vim.api.nvim_list_uis = function()
   return { {} }
 end
@@ -123,18 +127,19 @@ assert(store.read_diagnostic() == nil, 'successful save did not clear the persis
 -- Health reports stopped automatic operations and the last skipped save.
 local records = {}
 local original_health = vim.health
+-- The stub mirrors the real `vim.health` signatures so the plugin keeps type-checking.
 vim.health = {
-  start = function() end,
+  start = function(_) end,
   ok = function(message)
     records[#records + 1] = { level = 'ok', message = message }
   end,
   info = function(message)
     records[#records + 1] = { level = 'info', message = message }
   end,
-  warn = function(message)
+  warn = function(message, ...)
     records[#records + 1] = { level = 'warn', message = message }
   end,
-  error = function(message)
+  error = function(message, ...)
     records[#records + 1] = { level = 'error', message = message }
   end,
 }
@@ -150,10 +155,12 @@ assert(stopped, 'health did not report stopped automatic saving')
 workspace.start()
 
 next_attempt()
+---@diagnostic disable-next-line: duplicate-set-field
 vim.api.nvim_list_uis = function()
   return {}
 end
 exec('VimLeavePre')
+---@diagnostic disable-next-line: duplicate-set-field
 vim.api.nvim_list_uis = function()
   return { {} }
 end

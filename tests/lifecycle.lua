@@ -89,7 +89,7 @@ elseif case == 'delete' then
 elseif case == 'blocked' then
   workspace.setup(options)
   vim.cmd.edit(vim.fn.fnameescape(project .. '/one.txt'))
-  local entry = store.read(id)
+  local entry = assert(store.read(id))
   entry.session = 'invalid session command\n'
   store.write(entry)
   assert(not workspace.restore(entry))

@@ -163,6 +163,7 @@ cancelling:remove()
 -- A cancelled save is reported once, at INFO level, without writing a bundle.
 local notified = {}
 local original_notify = vim.notify
+---@diagnostic disable-next-line: duplicate-set-field
 vim.notify = function(message, level)
   notified[#notified + 1] = { message = message, level = level }
 end
