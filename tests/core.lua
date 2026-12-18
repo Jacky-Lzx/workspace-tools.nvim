@@ -52,6 +52,13 @@ local stale = store.directory() .. '/.tmp-' .. dead_pid .. '-1.vim'
 local live = store.directory() .. '/.tmp-' .. vim.fn.getpid() .. '-1.vim'
 vim.fn.writefile({ '' }, stale)
 vim.fn.writefile({ '' }, live)
+local kill = vim.uv.kill
+vim.uv.kill = function()
+  return nil, 'permission denied', 'EPERM'
+end
+local removed = store.clean_temporaries()
+vim.uv.kill = kill
+assert(removed == 0, 'inconclusive probes must preserve temporary files')
 assert(store.clean_temporaries() == 1, 'a stale temporary file was not removed')
 assert(vim.fn.filereadable(stale) == 0, 'a stale temporary file survived')
 assert(vim.fn.filereadable(live) == 1, 'a live temporary file was removed')

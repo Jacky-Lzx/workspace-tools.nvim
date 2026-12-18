@@ -1,3 +1,4 @@
+local process = require('base_tools.process')
 local file = require('base_tools.file')
 local base_path = require('base_tools.path')
 
@@ -144,13 +145,6 @@ end
 -- Session temporaries and atomic-write temporaries both carry their writer's pid.
 local temporary_patterns = { '^%.tmp%-(%d+)%-', '%.tmp%-(%d+)%-%d+$' }
 
----@param pid integer
----@return boolean alive
-local function process_alive(pid)
-  local ok, result = pcall(vim.uv.kill, pid, 0)
-  return ok and result == 0
-end
-
 ---Remove temporary files left behind by processes that are no longer running.
 ---@return integer removed
 function M.clean_temporaries()
@@ -165,7 +159,12 @@ function M.clean_temporaries()
       for _, pattern in ipairs(temporary_patterns) do
         local pid = tonumber(name:match(pattern) or '')
         if pid then
-          if not process_alive(pid) and vim.uv.fs_unlink(directory .. '/' .. name) then
+          local owner = tonumber(pid)
+          if
+            owner and owner > 0 and owner <= 2147483647
+            and process.is_alive(owner) == false
+            and vim.uv.fs_unlink(directory .. '/' .. name)
+          then
             removed = removed + 1
           end
           break
