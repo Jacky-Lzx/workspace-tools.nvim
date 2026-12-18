@@ -23,6 +23,12 @@ The console and `summary.json` record the resolved commit IDs.
 To reproduce a run, temporarily replace each repository string in [run.lua](run.lua)
 with a table such as `{ repository = 'Jacky-Lzx/task-tools.nvim', revision = '<full SHA>' }`
 using the recorded 40-character SHA, then rerun with `--remote`.
+The runner is implicit. To reproduce its version too, add this entry to
+the `fixtures` table with the SHA reported for base-tools.nvim.
+
+```lua
+['base-tools.nvim'] = { repository = 'Jacky-Lzx/base-tools.nvim', revision = '<full SHA>' },
+```
 
 ## Local development
 
@@ -49,6 +55,18 @@ The integration suite exercises `selection-tools` and `task-tools`.
 Select `integration/tasks` or `integration/selection` to run just one of them.
 The runner retains logs and `summary.json` on failure.
 Use `--keep` to retain successful results or `--output` to provide a new directory.
+
+## Updating the runner bootstrap
+
+[run.lua](run.lua) declares the plugin dependencies and which tests use them.
+[bootstrap.lua](bootstrap.lua) is generated from base-tools.nvim and can
+load the runner on a fresh checkout. To refresh it from a sibling checkout,
+run the following command from the workspace-tools root and commit any
+changes to the generated file.
+
+```sh
+nvim -l ../base-tools.nvim/scripts/update-bootstrap.lua .
+```
 
 ## Adding a test
 
