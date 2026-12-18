@@ -4,24 +4,32 @@ Use Neovim 0.13+ and Git. The Lua runner lives in base-tools.nvim.
 The terminal tests use a real PTY and a local RPC socket. Timeout cleanup
 uses the system `ps` utility to locate detached children.
 
-## First run
+## GitHub dependencies
 
-Run these commands from the repository root with space for sibling checkouts.
+Run the full CI suite from the repository root. No setup step is needed.
 
 ```sh
-nvim -l tests/run.lua fixtures
-nvim -l tests/run.lua all --locked
+nvim -l tests/run.lua all --remote
 ```
 
-Only `fixtures` downloads dependencies. It installs the commits in
-[fixtures.lua](fixtures.lua) for base-tools.nvim, selection-tools.nvim and
-task-tools.nvim. Existing checkouts must be clean and match the pins.
-Neither installation nor testing replaces an existing checkout.
+Each remote test run fetches the current default branch HEAD of base-tools.nvim,
+selection-tools.nvim and task-tools.nvim into a fresh temporary directory.
+It ignores sibling checkouts and `BASE_TOOLS_PATH`. A fetch
+failure stops the run. Successful runs remove the checkouts unless you
+pass `--keep`. Failed runs leave them at the printed path.
+
+The console and `summary.json` record the resolved commit IDs. To reproduce
+a run, temporarily replace each repository string in [fixtures.lua](fixtures.lua)
+with a table such as `{ repository = 'Jacky-Lzx/task-tools.nvim', revision = '<full SHA>' }`
+using the recorded 40-character SHA, then rerun with `--remote`.
 
 ## Local development
 
-Use your working copies without `--locked`. Set `BASE_TOOLS_PATH` to override
-the sibling base-tools path. The default suites are unit and tui. The builtin
+Local tests use sibling working copies, including uncommitted changes.
+Set `BASE_TOOLS_PATH` to override the sibling base-tools path. Run
+`nvim -l tests/run.lua fixtures` to install missing siblings without
+updating existing ones. Use `--locked` only with explicitly pinned, clean
+local dependencies. The default suites are unit and tui. The builtin
 picker always runs in the TUI suite. Its selection-tools counterpart skips
 when the sibling checkout is absent.
 

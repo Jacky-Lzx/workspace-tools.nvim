@@ -24,10 +24,8 @@ jobs:
           token: ${{ github.token }}
           version: v2.6.0
           args: --check lua tests
-      - name: Install pinned sibling fixtures
-        run: nvim -l tests/run.lua fixtures
       - name: Run unit, UI and integration suites
-        run: nvim -l tests/run.lua all --locked --output "$RUNNER_TEMP/test-results"
+        run: nvim -l tests/run.lua all --remote --output "$RUNNER_TEMP/test-results"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

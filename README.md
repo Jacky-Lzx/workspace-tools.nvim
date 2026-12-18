@@ -58,11 +58,13 @@ Use `info` for the current workspace and `info_all` for all saved workspaces and
 
 ## Development
 
-Run from the repository root:
+Run from the repository root. The default command uses local checkouts.
+Use `all --remote` to test against the latest GitHub default branches as CI does.
 
 ```sh
 nvim -l tests/run.lua unit/docs
 nvim -l tests/run.lua
+nvim -l tests/run.lua all --remote
 ```
 
 See [the test workflow](tests/README.md) for dependencies, optional suites and

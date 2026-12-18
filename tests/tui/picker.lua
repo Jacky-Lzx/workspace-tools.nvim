@@ -6,7 +6,6 @@ local function setup(directory, backend)
   local workspace = require('workspace_tools')
   local api = vim.api
   if backend == 'selection' then
-    vim.opt.rtp:append(vim.fn.getcwd() .. '/../selection-tools.nvim')
     require('selection_tools').setup({ matcher = { backend = 'native' } })
   end
   workspace.setup({
@@ -82,7 +81,7 @@ end
 
 for _, backend in ipairs({ 'builtin', 'selection' }) do
   test.it(backend .. ' picker handles real input, resizing, restore and cancellation', function(t)
-    if backend == 'selection' and vim.fn.isdirectory('../selection-tools.nvim') == 0 then
+    if backend == 'selection' and #vim.api.nvim_get_runtime_file('lua/selection_tools/init.lua', false) == 0 then
       test.skip('selection-tools.nvim is unavailable')
     end
     local dir = t:tempdir()
