@@ -154,13 +154,7 @@ function M.register(resolve_target)
 
   return registry.create_group('WorkspaceTools', {
     default = 'menu',
-    menu = {
-      select = function(items, opts, on_choice)
-        local ok, adapter = pcall(require, 'selection_tools.command_menu')
-        local select = ok and adapter or vim.ui.select
-        return select(items, opts, on_choice)
-      end,
-    },
+    menu = true,
     actions = vim.tbl_map(function(action)
       return {
         name = action.name,

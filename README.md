@@ -9,7 +9,7 @@ Save and restore workspaces.
 
 ## Requirements
 
-Neovim **0.13+** and [base-tools.nvim](https://github.com/Jacky-Lzx/base-tools.nvim) 0.1.x (at least 0.1.25) are required.
+Neovim **0.13+** and [base-tools.nvim](https://github.com/Jacky-Lzx/base-tools.nvim) 0.1.x (at least 0.1.28) are required.
 See [plugin integrations and fallbacks](doc/workspace-tools.txt) (`:help workspace-tools-integrations`).
 
 ## Installation
