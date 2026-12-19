@@ -38,6 +38,28 @@ local function provider(name)
   return spec
 end
 
+test.it('retains providers across disposal until their owner removes them', function(t)
+  local directory = require('workspace_tools.config'):get('directory')
+  local handle = workspace.register_session_provider({
+    name = 'retained',
+    before_save = function()
+      record('save')
+    end,
+  })
+  t:defer(function()
+    handle:remove()
+  end)
+
+  workspace.dispose()
+  workspace.setup({ directory = directory, auto_save = false })
+  assert(workspace.save())
+  test.eq({ 'save' }, events)
+
+  handle:remove()
+  assert(workspace.save())
+  test.eq({ 'save' }, events)
+end)
+
 test.it('provides writable sidecar paths', function(t)
   local sidecar_path
   helpers.provider(t, {
@@ -192,7 +214,8 @@ test.it('unwinds only prepared providers after capture fails', function(t)
 end)
 
 test.it('runs after_restore when sourcing fails', function(t)
-  local broken = assert(workspace.save())
+  local saved = assert(workspace.save())
+  local broken = assert(store.read(saved.id))
   broken.session = 'this is invalid vimscript'
   store.write(broken)
   local restored_state

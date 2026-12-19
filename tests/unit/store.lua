@@ -48,7 +48,7 @@ test.it('preserves another writer script on exclusive create failure', function(
   t:stub(file, 'temporary_path', function()
     return collision
   end)
-  assert(not pcall(require('workspace_tools.session').capture, {}))
+  assert(not pcall(require('workspace_tools.session').capture, { reason = 'manual_save' }))
   test.eq('preserve', file.read_all(collision))
 end)
 

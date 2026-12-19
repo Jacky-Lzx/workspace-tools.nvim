@@ -23,4 +23,43 @@ test.it('releases results when the input float fails', function(t)
   assert(results_buffer and not vim.api.nvim_buf_is_valid(results_buffer), 'results buffer leaked')
 end)
 
+test.it('keeps the full builtin list on automatic fallback and rejects an unavailable explicit backend', function(t)
+  helpers.workspace(t)
+  assert(workspace.save({ name = 'alpha' }))
+  assert(workspace.save({ name = 'beta' }))
+  t:mock_module('selection_tools', nil)
+  t:stub(package.preload, 'selection_tools', function()
+    error('missing picker')
+  end)
+  local builtin = t:stub(require('workspace_tools.picker.builtin'), 'open')
+  workspace.search({ picker = 'auto', query = 'alpha' })
+  test.eq(2, #builtin.calls[1][1])
+  test.eq('alpha', builtin.calls[1][2].query)
+  test.raises('selection-tools.nvim is unavailable', function()
+    workspace.search({ picker = 'selection' })
+  end)
+  test.eq(1, builtin:count())
+end)
+
+test.it('passes filtered items and the backend result through the selection adapter', function(t)
+  helpers.workspace(t)
+  assert(workspace.save({ name = 'alpha' }))
+  assert(workspace.save({ name = 'beta' }))
+  local handle = {}
+  local function component(opts)
+    return opts
+  end
+  t:mock_module('selection_tools.components', { text = component, path = component, time = component })
+  t:mock_module('selection_tools', {
+    select = function(items, opts, choose)
+      test.eq(1, #items)
+      test.eq('alpha', items[1].name)
+      test.eq('Workspaces', opts.prompt)
+      choose(nil)
+      return handle
+    end,
+  })
+  assert(workspace.search({ picker = 'selection', query = 'alpha' }) == handle)
+end)
+
 test.run()

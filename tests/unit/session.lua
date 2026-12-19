@@ -15,7 +15,7 @@ test.it('restores tabs, splits, folds and cursor and removes foreign buffers', f
   vim.cmd('tabnew ' .. vim.fn.fnameescape(a .. '/one.txt'))
   local options = vim.o.sessionoptions
   local saved = assert(workspace.save())
-  assert(saved.name == '' and #saved.files == 2 and not saved.session)
+  assert(saved.name == '' and #saved.files == 2 and rawget(saved, 'session') == nil)
   assert(vim.o.sessionoptions == options, 'save mutated global sessionoptions')
   assert(store.read(saved.id).session:find('tabnew', 1, true))
   assert(vim.fn.getfperm(store.path(saved.id)) == 'rw-------', 'bundle is not private')

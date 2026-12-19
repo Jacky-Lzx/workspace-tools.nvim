@@ -194,6 +194,11 @@ restore it afterwards, and receive matching callbacks around session restore.
     -- Remove the provider when the owning plugin is unloaded.
     handle:remove()
 <
+The registering plugin owns the handle. Registrations survive `disable()`,
+`dispose()` and subsequent `setup()` calls. Keep the handle across repeated
+`WorkspaceToolsReady` events and call `handle:remove()` before registering
+the same name again or unloading the integration.
+
 A cancelled operation is not a failure: `save()` returns `nil` without an error,
 and the Ex command reports the cancellation at INFO level.
 

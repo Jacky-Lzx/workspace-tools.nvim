@@ -1,6 +1,7 @@
 local version, dependency_error = require('workspace_tools.requirements').check()
 assert(version, 'workspace-tools.nvim: ' .. (dependency_error or ''))
 
+---@class workspace_tools.Plugin
 local M = { version = require('workspace_tools.version') }
 
 local config = require('workspace_tools.config')
@@ -160,7 +161,7 @@ end
 
 ---@param opts? {name?:string}
 ---@param reason workspace_tools.OperationReason
----@return table? workspace, string? error, integer? level
+---@return workspace_tools.Metadata? workspace, string? error, integer? level
 local function save(opts, reason)
   return operation(function()
     local ctx = { reason = reason }
@@ -195,13 +196,14 @@ local function save(opts, reason)
 end
 
 ---Save the effective current directory, or a named workspace within it.
+---Provider cancellation returns nil without an error.
 ---@param opts? {name?:string}
----@return table? workspace, string? error, integer? level
+---@return workspace_tools.Metadata? workspace, string? error, integer? level
 function M.save(opts)
   return save(opts, 'manual_save')
 end
 
----@param target table|string|nil
+---@param target? workspace_tools.Target
 ---@param reason workspace_tools.OperationReason
 local function restore(target, reason)
   return operation(function()
@@ -227,6 +229,8 @@ local function restore(target, reason)
 end
 
 ---Restore by metadata, ID, name in the current directory, or current workspace.
+---@param target? workspace_tools.Target
+---@return workspace_tools.Metadata? workspace, string? error, integer? level
 function M.restore(target)
   return restore(target, 'manual_restore')
 end
@@ -239,6 +243,8 @@ function M.register_session_provider(provider)
 end
 
 ---List metadata in most-recently-used order; query uses native fuzzy matching.
+---@param opts? workspace_tools.ListOptions
+---@return workspace_tools.Metadata[] items, string[] errors
 function M.list(opts)
   local items, errors = store.list()
 
@@ -253,6 +259,8 @@ function M.list(opts)
   return items, errors
 end
 
+---Restore the most recently used workspace.
+---@return workspace_tools.Metadata? workspace, string? error, integer? level
 function M.last()
   local items = M.list({ limit = 1 })
   if not items[1] then
@@ -261,6 +269,9 @@ function M.last()
   return M.restore(items[1])
 end
 
+---Delete the target or the current workspace.
+---@param target? workspace_tools.Target
+---@return workspace_tools.Metadata? workspace, string? error, integer? level
 function M.delete(target)
   return operation(function()
     local entry = resolve(target)
@@ -283,10 +294,12 @@ function M.delete(target)
   end)
 end
 
+---Pause automatic saving until start() is called.
 function M.stop()
   state.stopped = true
 end
 
+---Clear the automatic save pause without enabling disabled handlers.
 function M.start()
   state.stopped = false
   if state.last_skip_reason == 'stopped' then
@@ -294,15 +307,23 @@ function M.start()
   end
 end
 
+---Return an independent snapshot of the current lifecycle state.
+---@return workspace_tools.Status
 function M.status()
   return vim.deepcopy(state)
 end
 
+---Open the workspace picker.
+---@param opts? workspace_tools.SearchOptions
+---@return any handle Backend-specific result, or nil when no picker opens.
 function M.search(opts)
   ensure_configured()
   return require('workspace_tools.picker').open(opts or {})
 end
 
+---Apply options from fresh defaults and enable automatic handlers.
+---@param opts? workspace_tools.Config
+---@return workspace_tools.Plugin
 function M.setup(opts)
   local previous = state.configured and config:get() or nil
   config:configure(opts, function()
@@ -323,12 +344,14 @@ function M.setup(opts)
   return M
 end
 
--- Pause automatic save/restore; existing editor buffers and saved sessions stay owned by the user.
+---Pause automatic save/restore; existing editor buffers and saved sessions stay owned by the user.
 function M.disable()
   lifecycle.disable(state)
   state.released = true
 end
 
+---Resume automatic handlers with the retained configuration.
+---@return workspace_tools.Plugin
 function M.enable()
   if not state.initialized then
     M.setup(config:get())
@@ -336,6 +359,7 @@ function M.enable()
   return M
 end
 
+---Reset plugin-owned state. Integrations retain their provider registrations.
 function M.dispose()
   M.disable()
   if unregister_commands then

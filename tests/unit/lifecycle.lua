@@ -109,6 +109,10 @@ local function health_messages(t, level)
   return table.concat(messages, '\n')
 end
 
+test.it('includes the plugin version in the health heading', function(t)
+  test.eq('workspace-tools.nvim ' .. workspace.version, health_messages(t, 'start'))
+end)
+
 test.it('reports paused automation in health', function(t)
   workspace.stop()
   test.contains(health_messages(t, 'warn'), 'paused after a workspace was deleted or stopped')

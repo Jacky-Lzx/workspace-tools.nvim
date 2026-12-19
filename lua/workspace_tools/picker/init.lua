@@ -31,42 +31,25 @@ function M.open(opts)
   end
 
   local picker = opts.picker or require('workspace_tools.config'):get('picker')
-  if type(picker) == 'function' then
+  local selection
+  if picker == 'auto' or picker == 'selection' then
+    local ok, backend = pcall(require, 'selection_tools')
+    if ok then
+      selection = backend
+    else
+      assert(picker ~= 'selection', 'selection-tools.nvim is unavailable')
+    end
+  end
+
+  -- The builtin picker edits the initial query against the full list.
+  if selection or type(picker) == 'function' then
     if opts.query and opts.query ~= '' then
       items = vim.fn.matchfuzzy(items, opts.query, { key = 'search' })
     end
-    return picker(items, { prompt = 'Workspaces', format_item = label }, choose)
-  end
-
-  if picker == 'auto' or picker == 'selection' then
-    local ok, selection = pcall(require, 'selection_tools')
-    if ok then
-      if opts.query and opts.query ~= '' then
-        items = vim.fn.matchfuzzy(items, opts.query, { key = 'search' })
-      end
-
-      local C = require('selection_tools.components')
-      return selection.select(items, {
-        prompt = 'Workspaces',
-        components = {
-          C.text({
-            get = function(item)
-              return item.name ~= '' and item.name or vim.fs.basename(item.cwd)
-            end,
-          }),
-          C.path({ field = 'cwd', path_format = ':~', min_width = 0.3 }),
-          C.time({ field = 'last_used_at', format = '%Y-%m-%d %H:%M', min_width = 16, searchable = true }),
-          C.text({
-            min_width = 9,
-            get = function(item)
-              return item.missing and '[missing]' or nil
-            end,
-          }),
-        },
-      }, choose)
+    if selection then
+      return require('workspace_tools.picker.selection').open(selection, items, choose)
     end
-
-    assert(picker ~= 'selection', 'selection-tools.nvim is unavailable')
+    return picker(items, { prompt = 'Workspaces', format_item = label }, choose)
   end
 
   return require('workspace_tools.picker.builtin').open(items, { query = opts.query, format_item = label }, choose)

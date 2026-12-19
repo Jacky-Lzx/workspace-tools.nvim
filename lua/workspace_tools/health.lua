@@ -18,11 +18,13 @@ local function skip_text(reason)
 end
 
 function M.check()
-  vim.health.start('workspace-tools.nvim')
+  vim.health.start('workspace-tools.nvim ' .. require('workspace_tools.version'))
 
   local version, err = require('workspace_tools.requirements').check()
   if not version then
-    vim.health.error(err, { 'Check the Neovim and base-tools.nvim versions in the installation requirements' })
+    vim.health.error(err or 'Dependency check failed', {
+      'Check the Neovim and base-tools.nvim versions in the installation requirements',
+    })
     return
   end
 
